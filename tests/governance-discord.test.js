@@ -7,7 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const { evaluatePrGovernance } = require(path.join(ROOT, 'scripts', 'pr-governance.js'));
+const { evaluatePrGovernance, extractWorkflowRunPrCandidate } = require(path.join(ROOT, 'scripts', 'pr-governance.js'));
 const {
   sanitizeDiscordText,
   buildEventEmbed,
@@ -205,6 +205,40 @@ test('discord-notify sanitizes mentions, maps all event embeds, filters noise, a
   assert.match(mergedEmbed.title, /PR #11 merged/);
   assert.equal(buildEventEmbed('pull_request_target', { action: 'closed', pull_request: { merged: false } }), null);
 
+  // Push to main emits embed (with PR number parsed when squashed); non-main push returns null
+  const pushPr = buildEventEmbed('push', {
+    ref: 'refs/heads/main',
+    sender: { login: 'jjongguet' },
+    head_commit: {
+      id: '1234567890abcdef',
+      message: 'docs: update threat model (#12)\n\nbody',
+      url: 'https://github.com/jjongguet/open-rattle/commit/1234567890abcdef',
+    },
+    commits: [{ id: '1234567890abcdef' }],
+  });
+  assert.equal(pushPr.title, 'PR #12 merged to main');
+  assert.equal(buildEventEmbed('push', { ref: 'refs/heads/feature', head_commit: { id: 'abc', message: 'wip' } }), null);
+
+  // workflow_run candidate extraction handles internal PR and fork PR fallback
+  assert.deepEqual(
+    extractWorkflowRunPrCandidate({
+      workflow_run: { event: 'pull_request', head_sha: HEAD_SHA, pull_requests: [{ number: 12 }] },
+    }),
+    { prNumber: 12, headSha: HEAD_SHA }
+  );
+  assert.deepEqual(
+    extractWorkflowRunPrCandidate({
+      workflow_run: { event: 'pull_request', head_sha: HEAD_SHA, pull_requests: [] },
+    }),
+    { prNumber: null, headSha: HEAD_SHA }
+  );
+  assert.equal(
+    extractWorkflowRunPrCandidate({
+      workflow_run: { event: 'push', head_sha: HEAD_SHA, pull_requests: [] },
+    }),
+    null
+  );
+
   // Issue opened emits embed; closed returns null
   const issueEmbed = buildEventEmbed('issues', {
     action: 'opened',
@@ -261,6 +295,7 @@ test('governance and Discord alert workflows parse cleanly and never check out u
     const full = path.join(ROOT, '.github', 'workflows', wf);
     assert.equal(fs.existsSync(full), true, `missing workflow ${wf}`);
     const raw = fs.readFileSync(full, 'utf8');
+    assert.equal(/pull_request_target/i.test(raw), false, `${wf} must not use restricted pull_request_target trigger`);
     assert.equal(/ref:\s*\$\{\{\s*github\.event\.pull_request\.head/i.test(raw), false, `${wf} must never check out PR head`);
     assert.equal(/\$\{\{\s*github\.event\.pull_request\.title/i.test(raw), false, `${wf} must not interpolate PR title into shell`);
 

@@ -76,8 +76,8 @@ Security and correctness claims depend on these external assumptions outside `op
 
 - **Owner internal PRs** (`@jjongguet` from `jjongguet/open-rattle`): required commit status `owner-approval-gate` auto-passes (`success`), while 3-OS CI (`check (ubuntu-latest)`, `check (macos-latest)`, `check (windows-latest)`), `strict: true`, and conversation resolution remain mandatory.
 - **External / fork PRs** (any other author or fork head repository): `owner-approval-gate` stays `failure` until `@jjongguet` submits an explicit `APPROVED` review on the exact current `head.sha`. New pushes invalidate prior approvals, and `CHANGES_REQUESTED` / `DISMISSED` revokes back to `failure`.
-- **Untrusted code isolation:** Governance and Discord alert workflows run strictly from trusted `main` on `pull_request_target` / `pull_request_review` and never check out `pull_request.head` or interpolate untrusted PR titles into shell commands.
-- **Discord OSS alerts:** `.github/workflows/discord-alerts.yml` and [`scripts/discord-notify.js`](../scripts/discord-notify.js) send fail-open, mention-sanitized notifications to `#product-logs-open-rattle` (`DISCORD_WEBHOOK_URL_OPEN_RATTLE`) on external PR approval requests/approvals, PR merges to `main`, new issues, published releases, and `CI`/`Release` failures on `main`.
+- **Untrusted code isolation (zero `pull_request_target`):** Governance and Discord alert workflows run strictly from trusted `main` via `workflow_run` (`CI`) and `pull_request_review` (and `push` to `main` for merge alerts) — keeping GitHub's default public-repo `pull_request_target` restriction enabled and never checking out `pull_request.head` or interpolating untrusted PR titles into shell commands.
+- **Discord OSS alerts:** `.github/workflows/discord-alerts.yml` and [`scripts/discord-notify.js`](../scripts/discord-notify.js) send fail-open, mention-sanitized notifications to `#product-logs-open-rattle` (`DISCORD_WEBHOOK_URL_OPEN_RATTLE`) on external PR approval requests/approvals, pushes/merges to `main`, new issues, published releases, and `CI`/`Release` failures on `main`.
 
 ## Reporting Vulnerabilities
 
