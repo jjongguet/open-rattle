@@ -9,12 +9,12 @@ const ROOT = path.resolve(__dirname, '..');
 const BIN = path.join(ROOT, 'cli', 'open-rattle.js');
 const { SCENARIOS, runSelftest, formatSelftestTable } = require(path.join(ROOT, 'hooks', 'rattle-selftest.js'));
 
-test('runSelftest passes all 27 built-in scenarios within latency budget', () => {
+test('runSelftest passes all 30 built-in scenarios within latency budget', () => {
   const report = runSelftest();
   assert.equal(report.passed, true);
-  assert.equal(report.total, 27);
-  assert.equal(report.okCount, 27);
-  assert.equal(report.results.length, 27);
+  assert.equal(report.total, 30);
+  assert.equal(report.okCount, 30);
+  assert.equal(report.results.length, 30);
   assert.equal(Number.isInteger(report.duration_ms), true);
   assert.ok(report.duration_ms >= 0);
   // Scenario stop-failing-ensures-on-done spawns a node subprocess via shell: true;
@@ -36,6 +36,9 @@ test('runSelftest passes all 27 built-in scenarios within latency budget', () =>
     'rust-iter-skip-allowed',
     'deleted-test-case',
     'weakened-assertion',
+    'codex-apply-patch-command',
+    'omo-apply-patch-input',
+    'copilot-edit-old-new-str',
   ]) {
     assert.ok(names.has(expectedNew), `missing new scenario: ${expectedNew}`);
   }
@@ -45,7 +48,7 @@ test('runSelftest passes all 27 built-in scenarios within latency budget', () =>
   }
 });
 
-test('open-rattle selftest --json exits 0 and reports 27/27 passing', () => {
+test('open-rattle selftest --json exits 0 and reports 30/30 passing', () => {
   const res = spawnSync(process.execPath, [BIN, 'selftest', '--json'], {
     cwd: ROOT,
     encoding: 'utf8',
@@ -55,8 +58,8 @@ test('open-rattle selftest --json exits 0 and reports 27/27 passing', () => {
   assert.equal(res.status, 0, res.stderr);
   const report = JSON.parse(res.stdout);
   assert.equal(report.passed, true);
-  assert.equal(report.total, 27);
-  assert.equal(report.okCount, 27);
+  assert.equal(report.total, 30);
+  assert.equal(report.okCount, 30);
 });
 
 test('formatSelftestTable includes every scenario name and summary line', () => {
@@ -65,5 +68,5 @@ test('formatSelftestTable includes every scenario name and summary line', () => 
   for (const scenario of SCENARIOS) {
     assert.ok(table.includes(scenario.name), `missing scenario in table: ${scenario.name}`);
   }
-  assert.match(table, /27 of 27 scenarios behaved as expected/);
+  assert.match(table, /30 of 30 scenarios behaved as expected/);
 });

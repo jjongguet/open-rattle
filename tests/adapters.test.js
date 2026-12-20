@@ -265,6 +265,7 @@ test('npm pack tarball includes RULE_TARGETS sources, required assets/files, and
     'scripts/probe-agents.js',
     'scripts/install-agent.js',
     'scripts/gemini-hooks.js',
+    'scripts/live-sandbox-test.js',
     'hooks.json',
     'hooks/gemini-hooks.json',
     'rules/AGENTS.md',
@@ -846,4 +847,24 @@ test('action.yml defines composite GitHub Action referencing cli/open-rattle.js'
   if (pyCheck.status !== 0 && !/No module named ['"]yaml['"]/.test(pyCheck.stderr || '')) {
     assert.fail(`action.yml YAML parse failed: ${pyCheck.stderr || pyCheck.stdout}`);
   }
+});
+
+test('scripts/live-sandbox-test.js supports --help and rejects invalid --agents', () => {
+  const scriptPath = path.join(ROOT, 'scripts', 'live-sandbox-test.js');
+  const helpRes = spawnSync(process.execPath, [scriptPath, '--help'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  assert.equal(helpRes.status, 0);
+  assert.match(helpRes.stdout, /live-sandbox-test/);
+  assert.match(helpRes.stdout, /--agents/);
+
+  const badRes = spawnSync(process.execPath, [scriptPath, '--agents', 'bogus-agent'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  assert.equal(badRes.status, 1);
+  assert.match(badRes.stderr, /Unknown agent/);
 });

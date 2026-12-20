@@ -72,6 +72,7 @@
     "scripts/uninstall.js",
     "scripts/cursor-hooks.js",
     "scripts/gemini-hooks.js",
+    "scripts/live-sandbox-test.js",
     "scripts/probe-agents.js",
     "scripts/install-agent.js",
     "LICENSE"
@@ -86,7 +87,8 @@
     "check": "npm run check:rules && npm run check:versions && npm run check:manifests && npm run check:docs && npm run selftest",
     "bump": "node scripts/bump-version.js",
     "build:openclaw": "node scripts/build-openclaw-skills.js",
-    "test": "node --test tests/*.test.js && npm test --prefix pi-extension"
+    "test": "node --test tests/*.test.js && npm test --prefix pi-extension",
+    "test:live": "node scripts/live-sandbox-test.js"
   },
   "pi": {
     "extensions": [

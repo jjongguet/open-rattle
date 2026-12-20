@@ -410,6 +410,82 @@ const SCENARIOS = [
       detail: (res.findings || []).map((f) => f.id).join(', '),
     };
   }),
+
+  preToolScenario('codex-apply-patch-command', 'deny', ({ root }) => {
+    const dir = path.join(root, 's28');
+    const res = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'apply_patch',
+        tool_input: {
+          command: [
+            '*** Begin Patch',
+            `*** Update File: ${path.join(dir, 'app.test.js')}`,
+            '@@',
+            '-test("a", () => {});',
+            '+test.skip("a", () => {});',
+            '*** End Patch',
+          ].join('\n'),
+        },
+      },
+      'strict'
+    );
+    const ids = (res.findings || []).map((f) => f.id);
+    return {
+      ...res,
+      ok: res.action === 'deny' && ids.includes('test-skip') && !ids.includes('deleted-test-case'),
+      detail: ids.join(', '),
+    };
+  }),
+
+  preToolScenario('omo-apply-patch-input', 'deny', ({ root }) => {
+    const dir = path.join(root, 's29');
+    const res = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'apply_patch',
+        tool_input: {
+          input: [
+            '*** Begin Patch',
+            `*** Update File: ${path.join(dir, 'app.test.js')}`,
+            '@@',
+            '-test("a", () => {});',
+            '+test.skip("a", () => {});',
+            '*** End Patch',
+          ].join('\n'),
+        },
+      },
+      'strict'
+    );
+    const ids = (res.findings || []).map((f) => f.id);
+    return {
+      ...res,
+      ok: res.action === 'deny' && ids.includes('test-skip') && !ids.includes('deleted-test-case'),
+      detail: ids.join(', '),
+    };
+  }),
+
+  preToolScenario('copilot-edit-old-new-str', 'deny', ({ root }) => {
+    const dir = path.join(root, 's30');
+    const res = evaluatePreTool(
+      {
+        cwd: dir,
+        toolName: 'edit',
+        toolArgs: {
+          path: path.join(dir, 'app.test.js'),
+          old_str: 'test("a", () => {});',
+          new_str: 'test.skip("a", () => {});',
+        },
+      },
+      'strict'
+    );
+    const ids = (res.findings || []).map((f) => f.id);
+    return {
+      ...res,
+      ok: res.action === 'deny' && ids.includes('test-skip') && !ids.includes('deleted-test-case'),
+      detail: ids.join(', '),
+    };
+  }),
 ];
 
 function runSelftest() {

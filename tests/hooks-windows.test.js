@@ -70,6 +70,13 @@ test('claude-codex-hooks.json shared launcher executes cleanly for CLAUDE_PLUGIN
   delete baseEnv.PLUGIN_ROOT;
   delete baseEnv.PLUGIN_DATA;
   delete baseEnv.COPILOT_PLUGIN_DATA;
+  delete baseEnv.COPILOT_CLI;
+  delete baseEnv.COPILOT_HOOK_DIR;
+  delete baseEnv.COPILOT_PLUGIN_ROOT;
+  delete baseEnv.COPILOT_HOME;
+  delete baseEnv.CODEX_MANAGED_BY_NPM;
+  delete baseEnv.CODEX_MANAGED_PACKAGE_ROOT;
+  delete baseEnv.OPEN_RATTLE_STATE_DIR;
   delete baseEnv.QODER_SESSION_ID;
   delete baseEnv.CODEBUDDY_PLUGIN_ROOT;
   delete baseEnv.CURSOR_VERSION;
