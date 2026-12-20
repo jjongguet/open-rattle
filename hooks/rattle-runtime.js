@@ -58,8 +58,17 @@ function detectHost(env = process.env, argv = process.argv) {
     explicit === 'copilot' ||
     (!explicit &&
       (Boolean(env.COPILOT_PLUGIN_DATA) ||
+        env.COPILOT_CLI === '1' ||
+        Boolean(env.COPILOT_HOOK_DIR) ||
+        Boolean(env.COPILOT_PLUGIN_ROOT) ||
         (segments.includes('agent-plugins') && pluginRoot.toLowerCase().includes('.vscode'))));
-  const isCodex = explicit === 'codex' || (!explicit && !isCopilot && Boolean(env.PLUGIN_DATA));
+  const isCodex =
+    explicit === 'codex' ||
+    (!explicit &&
+      !isCopilot &&
+      (Boolean(env.PLUGIN_DATA) ||
+        Boolean(env.CODEX_MANAGED_BY_NPM) ||
+        Boolean(env.CODEX_MANAGED_PACKAGE_ROOT)));
   const isQoder = explicit === 'qoder' || (!explicit && !isCopilot && !isCodex && Boolean(env.QODER_SESSION_ID));
   const isCodeBuddy =
     explicit === 'codebuddy' ||
@@ -79,7 +88,7 @@ function detectHost(env = process.env, argv = process.argv) {
   let stateDir;
   if (isCopilot) {
     host = 'copilot';
-    stateDir = explicitStateDir || env.COPILOT_PLUGIN_DATA || env.CLAUDE_CONFIG_DIR || getClaudeDir();
+    stateDir = explicitStateDir || env.COPILOT_PLUGIN_DATA || env.COPILOT_HOME || env.CLAUDE_CONFIG_DIR || getClaudeDir();
   } else if (isCodex) {
     host = 'codex';
     stateDir = explicitStateDir || env.PLUGIN_DATA || path.join(os.homedir(), '.codex');

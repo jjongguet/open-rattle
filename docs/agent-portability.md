@@ -51,7 +51,8 @@ Capabilities are split explicitly so you know what is enforced automatically by 
 
 | Path | Role |
 | --- | --- |
-| `hooks/rattle-selftest.js` | Deterministic **27-scenario** self-test harness verifying anti-cheat guards (including `.iter().skip()` allow, deleted tests, weakened assertions, `apply_patch`, OpenCode `patch`, `# noqa`, `t.SkipNow`, vacuous `or` assert), `Stop` re-execution (`open_goals` on `"done"`), and honest escalation (`open-rattle selftest`). |
+| `hooks/rattle-selftest.js` | Deterministic **30-scenario** self-test harness verifying anti-cheat guards (including `.iter().skip()` allow, deleted tests, weakened assertions, `apply_patch` via `patch`/`command`/`input`, Copilot `old_str`/`new_str`, OpenCode `patch`, `# noqa`, `t.SkipNow`, vacuous `or` assert), `Stop` re-execution (`open_goals` on `"done"`), and honest escalation (`open-rattle selftest`). |
+| `scripts/live-sandbox-test.js` | Isolated `/tmp` end-to-end live sandbox runner (`npm run test:live`) testing real installed agent CLIs (`claude`, `agy`, `codex`, `copilot`, `omo`) without modifying user home config dirs. |
 | `hooks/rattle-statusline.sh` / `hooks/rattle-statusline.ps1` | Cross-platform Claude Code statusline badge helpers printing `[RATTLE:<MODE>]`. |
 | `scripts/cursor-hooks.js` | Safe merge installer/uninstaller for `~/.cursor/hooks.json` and `.cursor/hooks.json`. |
 | `scripts/gemini-hooks.js` | Safe merge installer/uninstaller for `~/.gemini/settings.json` and `.gemini/settings.json`. |
@@ -84,7 +85,7 @@ Maintainers never hand-edit duplicate rules, mirrors, or version numbers. The re
 | Command | What it runs |
 | --- | --- |
 | `npm run sync` | Regenerates derived rule copies (7), host mirrors (e.g. `.hermes-plugin/`), and `.openclaw/skills/` from SSOT sources. |
-| `npm run check` | Runs `check:rules`, `check:versions`, `check:manifests`, `check:docs`, and `selftest` (27 anti-cheat & contract scenarios). |
+| `npm run check` | Runs `check:rules`, `check:versions`, `check:manifests`, `check:docs`, and `selftest` (30 anti-cheat & contract scenarios). |
 | `npm run check:rules` | Confirms all 7 rule copies match `AGENTS.md` and all required invariants appear in `AGENTS.md` and `SKILL.md`. |
 | `npm run check:docs` | Runs `scripts/check-doc-links.js` to confirm markdown relative file links and `#anchor` references stay valid. |
 | `npm run check:versions` | Confirms every target listed in `.version-bump.json` shares the exact pinned `X.Y.Z` version (and matches git tag on tag pushes). |

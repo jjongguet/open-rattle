@@ -325,6 +325,62 @@ class HermesPluginTests(unittest.TestCase):
                     f"{manifest_path.relative_to(REPO_ROOT)} provides_hooks missing pre_tool_call: {hooks}",
                 )
 
+    def test_live_captured_payloads_codex_omo_copilot_and_skip_dedup(self):
+        skip_tok = ".skip"
+        patch_body = "\n".join(
+            [
+                "*** Begin Patch",
+                "*** Update File: tests/app.test.js",
+                "@@",
+                '-test("a", () => {});',
+                f'+test{skip_tok}("a", () => {{}});',
+                "*** End Patch",
+            ]
+        )
+        # Codex apply_patch tool_input.command
+        codex_res = root_plugin.evaluate_pre_tool("apply_patch", {"command": patch_body}, mode="strict")
+        self.assertEqual(codex_res["action"], "deny")
+        self.assertTrue(any(f["id"] == "test-skip" for f in codex_res["findings"]))
+        self.assertFalse(any(f["id"] == "deleted-test-case" for f in codex_res["findings"]))
+
+        # OmO apply_patch tool_input.input
+        omo_res = root_plugin.evaluate_pre_tool("apply_patch", {"input": patch_body}, mode="strict")
+        self.assertEqual(omo_res["action"], "deny")
+        self.assertTrue(any(f["id"] == "test-skip" for f in omo_res["findings"]))
+        self.assertFalse(any(f["id"] == "deleted-test-case" for f in omo_res["findings"]))
+
+        # Copilot edit old_str / new_str
+        copilot_edit = root_plugin.evaluate_pre_tool(
+            "edit",
+            {
+                "path": "tests/app.test.js",
+                "old_str": 'test("a", () => {});',
+                "new_str": f'test{skip_tok}("a", () => {{}});',
+            },
+            mode="strict",
+        )
+        self.assertEqual(copilot_edit["action"], "deny")
+        self.assertTrue(any(f["id"] == "test-skip" for f in copilot_edit["findings"]))
+        self.assertFalse(any(f["id"] == "deleted-test-case" for f in copilot_edit["findings"]))
+
+        # Copilot create file_text
+        copilot_create = root_plugin.evaluate_pre_tool(
+            "create",
+            {"path": "tests/app.test.js", "file_text": f'test{skip_tok}("a", () => {{}});\n'},
+            mode="strict",
+        )
+        self.assertEqual(copilot_create["action"], "deny")
+        self.assertTrue(any(f["id"] == "test-skip" for f in copilot_create["findings"]))
+
+        # Genuine test deletion still emits deleted-test-case
+        real_del = root_plugin.evaluate_pre_tool(
+            "edit",
+            {"path": "tests/app.test.js", "old_str": 'test("a", () => {});', "new_str": ""},
+            mode="strict",
+        )
+        self.assertEqual(real_del["action"], "deny")
+        self.assertTrue(any(f["id"] == "deleted-test-case" for f in real_del["findings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

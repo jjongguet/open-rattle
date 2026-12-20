@@ -249,6 +249,27 @@ test('session_compact restores mode, tool_call enforces guard matrix, and /open-
         assert.equal(denyRes.block, true);
         assert.match(denyRes.reason, /open-rattle \(strict\)/);
 
+        // Exact live-captured OmO 5.1.8 apply_patch tool_call payload (input.input)
+        const omoPatchDeny = await pi.handlers.get('tool_call')(
+          {
+            toolName: 'apply_patch',
+            input: {
+              input: [
+                '*** Begin Patch',
+                `*** Update File: ${path.join(dir, 'app.test.js')}`,
+                '@@',
+                '-test("a", () => {});',
+                `+test${skipToken}("a", () => {});`,
+                '*** End Patch',
+                '',
+              ].join('\n'),
+            },
+          },
+          strictCtx
+        );
+        assert.equal(omoPatchDeny.block, true);
+        assert.match(omoPatchDeny.reason, /open-rattle \(strict\)/);
+
         // tool_call warn in full mode
         const fullEntries = [{ type: 'custom', customType: 'open-rattle-mode', data: { mode: 'full' } }];
         const fullCtx = createFakeCtx(fullEntries, dir);

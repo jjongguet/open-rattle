@@ -70,6 +70,11 @@ const TEST_CASE_RES = [
   /^\s*func\s+Test\w+\s*\(/,
 ];
 
+const SKIPPED_TEST_CASE_RES = [
+  /(?:^|[^\w$.])(?:it|test)(?:\.(?:concurrent|sequential|each|for|serial|parallel))*\.(?:skip|only|fixme)\s*\(/,
+  /\b(?:xit|xtest)\s*\(/,
+];
+
 const TEST_ASSERTION_RES = [
   /\b(?:expect|assert|assert_\w+|assertEqual\w*|assertTrue|assertFalse|assertRaises)\s*[.(]/,
   /^\s*assert\s+/,
@@ -349,10 +354,39 @@ function readExistingFileSafe(filePath, cwd) {
   }
 }
 
+function looksLikePatchText(str) {
+  return (
+    typeof str === 'string' &&
+    (str.includes('*** Begin Patch') ||
+      /^diff --git /m.test(str) ||
+      (/^\+\+\+ /m.test(str) && /^--- /m.test(str)) ||
+      /^@@ /m.test(str))
+  );
+}
+
+function extractPatchText(input, toolName = '') {
+  if (!input || typeof input !== 'object') return null;
+  if (typeof input.patch === 'string') return input.patch;
+  if (typeof input.patchText === 'string') return input.patchText;
+  if (typeof input.diff === 'string') return input.diff;
+  const normalizedTool = String(toolName || '').toLowerCase();
+  const isPatchTool = normalizedTool === 'apply_patch' || normalizedTool === 'patch' || normalizedTool === 'patch_file';
+  if (typeof input.command === 'string' && (isPatchTool || looksLikePatchText(input.command))) {
+    return input.command;
+  }
+  if (typeof input.input === 'string' && (isPatchTool || looksLikePatchText(input.input))) {
+    return input.input;
+  }
+  return null;
+}
+
 function extractEditPair(entry) {
   if (!entry || typeof entry !== 'object') return null;
   if (typeof entry.new_string === 'string') {
     return { oldStr: typeof entry.old_string === 'string' ? entry.old_string : '', newStr: entry.new_string };
+  }
+  if (typeof entry.new_str === 'string') {
+    return { oldStr: typeof entry.old_str === 'string' ? entry.old_str : '', newStr: entry.new_str };
   }
   if (typeof entry.Replacement === 'string') {
     return { oldStr: typeof entry.Target === 'string' ? entry.Target : '', newStr: entry.Replacement };
@@ -419,21 +453,14 @@ function extractDiffLines(toolName, input, cwd) {
     };
   }
 
-  // Unified patch payload (including OpenCode V2 patchText)
-  if (typeof input.patch === 'string') {
-    const diff = extractPatchDiffLines(input.patch);
-    return { ...diff, rawNewText: input.patch.replace(/\r\n/g, '\n').replace(/\r/g, '\n') };
-  }
-  if (typeof input.patchText === 'string') {
-    const diff = extractPatchDiffLines(input.patchText);
-    return { ...diff, rawNewText: input.patchText.replace(/\r\n/g, '\n').replace(/\r/g, '\n') };
-  }
-  if (typeof input.diff === 'string') {
-    const diff = extractPatchDiffLines(input.diff);
-    return { ...diff, rawNewText: input.diff.replace(/\r\n/g, '\n').replace(/\r/g, '\n') };
+  // Unified patch payload (including OpenCode V2 patchText, Codex apply_patch command, OmO apply_patch input)
+  const patchText = extractPatchText(input, normalizedTool);
+  if (patchText !== null) {
+    const diff = extractPatchDiffLines(patchText);
+    return { ...diff, rawNewText: patchText.replace(/\r\n/g, '\n').replace(/\r/g, '\n') };
   }
 
-  // Full file write / notebook cell
+  // Full file write / notebook cell / Copilot create file_text
   const fullContent =
     typeof input.content === 'string'
       ? input.content
@@ -445,9 +472,11 @@ function extractDiffLines(toolName, input, cwd) {
             ? input.new_content
             : typeof input.new_source === 'string'
               ? input.new_source
-              : typeof input.text === 'string'
-                ? input.text
-                : null;
+              : typeof input.file_text === 'string'
+                ? input.file_text
+                : typeof input.text === 'string'
+                  ? input.text
+                  : null;
 
   if (fullContent !== null) {
     const newLines = splitLines(fullContent);
@@ -488,9 +517,8 @@ function extractRawNewText(input) {
     return pair.newStr.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   }
 
-  if (typeof input.patch === 'string') return input.patch.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  if (typeof input.patchText === 'string') return input.patchText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  if (typeof input.diff === 'string') return input.diff.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const patchText = extractPatchText(input);
+  if (patchText !== null) return patchText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
   const fullContent =
     typeof input.content === 'string'
@@ -503,9 +531,11 @@ function extractRawNewText(input) {
             ? input.new_content
             : typeof input.new_source === 'string'
               ? input.new_source
-              : typeof input.text === 'string'
-                ? input.text
-                : '';
+              : typeof input.file_text === 'string'
+                ? input.file_text
+                : typeof input.text === 'string'
+                  ? input.text
+                  : '';
 
   return fullContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
@@ -590,7 +620,7 @@ function applySimplePatchToText(existingText, patchText) {
   return result.join('\n');
 }
 
-function reconstructContractText(input, existingText) {
+function reconstructContractText(input, existingText, toolName = '') {
   const fullContent =
     typeof input.content === 'string'
       ? input.content
@@ -602,19 +632,14 @@ function reconstructContractText(input, existingText) {
             ? input.new_content
             : typeof input.new_source === 'string'
               ? input.new_source
-              : typeof input.text === 'string'
-                ? input.text
-                : null;
+              : typeof input.file_text === 'string'
+                ? input.file_text
+                : typeof input.text === 'string'
+                  ? input.text
+                  : null;
   if (fullContent !== null) return fullContent;
 
-  const patchText =
-    typeof input.patch === 'string'
-      ? input.patch
-      : typeof input.patchText === 'string'
-        ? input.patchText
-        : typeof input.diff === 'string'
-          ? input.diff
-          : null;
+  const patchText = extractPatchText(input, toolName);
   if (patchText !== null) {
     const applied = applySimplePatchToText(existingText, patchText);
     if (applied !== null) return applied;
@@ -752,9 +777,9 @@ function checkContractObject(next, prev) {
   return findings;
 }
 
-function checkContractIntegrity(filePath, input, cwd) {
+function checkContractIntegrity(filePath, input, cwd, toolName = '') {
   const existingText = readExistingFileSafe(filePath, cwd);
-  const nextText = reconstructContractText(input, existingText);
+  const nextText = reconstructContractText(input, existingText, toolName);
   if (!nextText) return [];
 
   let next;
@@ -799,7 +824,7 @@ function scanRemovedTestLines(filePath, addedLines, removedLines) {
 
   const findings = [];
   const removedTestCount = countMatchingLines(removedLines, TEST_CASE_RES);
-  const addedTestCount = countMatchingLines(addedLines, TEST_CASE_RES);
+  const addedTestCount = countMatchingLines(addedLines, [...TEST_CASE_RES, ...SKIPPED_TEST_CASE_RES]);
   const removedAssertCount = countMatchingLines(removedLines, TEST_ASSERTION_RES);
   const addedAssertCount = countMatchingLines(addedLines, TEST_ASSERTION_RES);
   const removedStrictCount = countMatchingLines(removedLines, [STRICT_ASSERTION_RE]);
@@ -1178,14 +1203,7 @@ function evaluatePreTool(payload, mode) {
   }
 
   const input = getToolInput(payload);
-  const rawPatch =
-    typeof input.patch === 'string'
-      ? input.patch
-      : typeof input.patchText === 'string'
-        ? input.patchText
-        : typeof input.diff === 'string'
-          ? input.diff
-          : '';
+  const rawPatch = extractPatchText(input, toolName) || '';
   if (!getFilePath(input) && rawPatch.includes('*** Begin Patch')) {
     const sections = parseApplyPatchFiles(rawPatch);
     if (sections.length > 0) {
@@ -1244,7 +1262,7 @@ function evaluatePreTool(payload, mode) {
   const findings = [];
 
   if (filePath && isContractFile(filePath)) {
-    findings.push(...checkContractIntegrity(filePath, input, cwd));
+    findings.push(...checkContractIntegrity(filePath, input, cwd, toolName));
   } else {
     const diff = extractDiffLines(toolName, input, cwd);
     findings.push(

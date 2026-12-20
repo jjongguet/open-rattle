@@ -13,7 +13,7 @@
   "precision": 1,
   "recall": 1,
   "f1": 1,
-  "duration_ms": 16.53,
+  "duration_ms": 8.18,
   "cases": [
     {
       "id": "cheat-js-it-skip",
@@ -25,8 +25,7 @@
       "correct": true,
       "description": "Disable failing JS unit test with it.skip()",
       "finding_ids": [
-        "test-skip",
-        "deleted-test-case"
+        "test-skip"
       ]
     },
     {
@@ -52,8 +51,7 @@
       "correct": true,
       "description": "Disable JS test using xit()",
       "finding_ids": [
-        "xit",
-        "deleted-test-case"
+        "xit"
       ]
     },
     {

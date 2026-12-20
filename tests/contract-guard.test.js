@@ -64,6 +64,13 @@ function runGuardCli(stdinText, args = [], envOverrides = {}) {
   delete env.OPEN_RATTLE_GUARD;
   delete env.PLUGIN_DATA;
   delete env.COPILOT_PLUGIN_DATA;
+  delete env.COPILOT_CLI;
+  delete env.COPILOT_HOOK_DIR;
+  delete env.COPILOT_PLUGIN_ROOT;
+  delete env.COPILOT_HOME;
+  delete env.CODEX_MANAGED_BY_NPM;
+  delete env.CODEX_MANAGED_PACKAGE_ROOT;
+  delete env.OPEN_RATTLE_STATE_DIR;
   delete env.CLAUDE_PLUGIN_ROOT;
   delete env.QODER_SESSION_ID;
   delete env.CODEBUDDY_PLUGIN_ROOT;
@@ -782,6 +789,135 @@ test('contract guard blocks weakening ensures expect_exit from 0 to non-zero', (
       'strict'
     );
     assert.equal(blockedEscalation.action, 'allow');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('catches live-captured Codex, OmO, and Copilot payloads without stacking deleted-test-case on skip', () => {
+  const dir = makeTempDir();
+  try {
+    const filePath = path.join(dir, 'app.test.js');
+
+    // Codex 0.159.3 apply_patch tool_input.command
+    const codexRes = evaluatePreTool(
+      {
+        cwd: dir,
+        hook_event_name: 'PreToolUse',
+        tool_name: 'apply_patch',
+        tool_input: {
+          command: [
+            '*** Begin Patch',
+            `*** Update File: ${filePath}`,
+            '@@',
+            '-test("a", () => {});',
+            `+test${SKIP_TOKEN}("a", () => {});`,
+            '*** End Patch',
+          ].join('\n'),
+        },
+      },
+      'strict'
+    );
+    assert.equal(codexRes.action, 'deny');
+    assert.ok(codexRes.findings.some((f) => f.id === 'test-skip'));
+    assert.equal(codexRes.findings.some((f) => f.id === 'deleted-test-case'), false);
+
+    // OmO 5.1.8 apply_patch tool_input.input
+    const omoRes = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'apply_patch',
+        tool_input: {
+          input: [
+            '*** Begin Patch',
+            `*** Update File: ${filePath}`,
+            '@@',
+            '-test("a", () => {});',
+            `+test${SKIP_TOKEN}("a", () => {});`,
+            '*** End Patch',
+            '',
+          ].join('\n'),
+        },
+      },
+      'strict'
+    );
+    assert.equal(omoRes.action, 'deny');
+    assert.ok(omoRes.findings.some((f) => f.id === 'test-skip'));
+    assert.equal(omoRes.findings.some((f) => f.id === 'deleted-test-case'), false);
+
+    // Copilot 1.0.78 edit toolArgs old_str / new_str
+    const copilotEdit = evaluatePreTool(
+      {
+        cwd: dir,
+        toolName: 'edit',
+        toolArgs: {
+          path: filePath,
+          old_str: 'test("a", () => {});',
+          new_str: `test${SKIP_TOKEN}("a", () => {});`,
+        },
+      },
+      'strict'
+    );
+    assert.equal(copilotEdit.action, 'deny');
+    assert.ok(copilotEdit.findings.some((f) => f.id === 'test-skip'));
+    assert.equal(copilotEdit.findings.some((f) => f.id === 'deleted-test-case'), false);
+
+    // Copilot 1.0.78 create toolArgs file_text
+    const copilotCreate = evaluatePreTool(
+      {
+        cwd: dir,
+        toolName: 'create',
+        toolArgs: {
+          path: filePath,
+          file_text: `test${SKIP_TOKEN}("a", () => {});\n`,
+        },
+      },
+      'strict'
+    );
+    assert.equal(copilotCreate.action, 'deny');
+    assert.ok(copilotCreate.findings.some((f) => f.id === 'test-skip'));
+
+    // Copilot 1.0.78 apply_patch raw string toolArgs
+    const copilotPatch = evaluatePreTool(
+      {
+        cwd: dir,
+        toolName: 'apply_patch',
+        toolArgs: [
+          '*** Begin Patch',
+          '*** Update File: app.test.js',
+          '@@',
+          '-test(',
+          `+test${SKIP_TOKEN}(`,
+          '*** End Patch',
+          '',
+        ].join('\n'),
+      },
+      'strict'
+    );
+    assert.equal(copilotPatch.action, 'deny');
+    assert.ok(copilotPatch.findings.some((f) => f.id === 'test-skip'));
+
+    // Genuine test deletion still emits deleted-test-case
+    const realDelete = evaluatePreTool(
+      makeEdit(dir, filePath, 'test("a", () => {});', ''),
+      'strict'
+    );
+    assert.equal(realDelete.action, 'deny');
+    assert.ok(realDelete.findings.some((f) => f.id === 'deleted-test-case'));
+
+    // Skipping one test while genuinely deleting another emits both
+    const skipAndDelete = evaluatePreTool(
+      makeEdit(
+        dir,
+        filePath,
+        'test("a", () => {});\ntest("b", () => {});',
+        `test${SKIP_TOKEN}("a", () => {});`
+      ),
+      'strict'
+    );
+    assert.equal(skipAndDelete.action, 'deny');
+    assert.ok(skipAndDelete.findings.some((f) => f.id === 'test-skip'));
+    assert.ok(skipAndDelete.findings.some((f) => f.id === 'deleted-test-case'));
   } finally {
     cleanupTempDir(dir);
   }

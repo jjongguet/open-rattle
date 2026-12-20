@@ -28,6 +28,12 @@ const { filterSkillBodyForMode } = require(path.join(HOOKS_DIR, 'rattle-instruct
 
 const HOST_ENV_KEYS = [
   'COPILOT_PLUGIN_DATA',
+  'COPILOT_CLI',
+  'COPILOT_HOOK_DIR',
+  'COPILOT_PLUGIN_ROOT',
+  'COPILOT_HOME',
+  'CODEX_MANAGED_BY_NPM',
+  'CODEX_MANAGED_PACKAGE_ROOT',
   'CLAUDE_PLUGIN_ROOT',
   'PLUGIN_DATA',
   'QODER_SESSION_ID',
@@ -178,6 +184,39 @@ test('detectHost respects priority order across all supported hosts', () => {
   assert.equal(claude.isCodeBuddy, false);
   assert.equal(claude.isCursor, false);
   assert.equal(claude.stateDir, '/tmp/claude-cfg');
+
+  const copilotCli = detectHost({
+    COPILOT_CLI: '1',
+    COPILOT_HOME: '/tmp/copilot-home',
+    CODEX_MANAGED_BY_NPM: '1',
+  });
+  assert.equal(copilotCli.host, 'copilot');
+  assert.equal(copilotCli.isCopilot, true);
+  assert.equal(copilotCli.stateDir, '/tmp/copilot-home');
+
+  const copilotRoot = detectHost({
+    COPILOT_PLUGIN_ROOT: '/tmp/copilot-plug',
+    CLAUDE_CONFIG_DIR: '/tmp/claude-fallback',
+  });
+  assert.equal(copilotRoot.host, 'copilot');
+  assert.equal(copilotRoot.isCopilot, true);
+  assert.equal(copilotRoot.stateDir, '/tmp/claude-fallback');
+
+  const codexNpm = detectHost({
+    CODEX_MANAGED_BY_NPM: '1',
+    QODER_SESSION_ID: 'q-1',
+  });
+  assert.equal(codexNpm.host, 'codex');
+  assert.equal(codexNpm.isCodex, true);
+  assert.equal(codexNpm.stateDir, path.join(os.homedir(), '.codex'));
+
+  const stateOverride = detectHost({
+    COPILOT_CLI: '1',
+    COPILOT_HOME: '/tmp/copilot-home',
+    OPEN_RATTLE_STATE_DIR: '/tmp/sandbox-state',
+  });
+  assert.equal(stateOverride.host, 'copilot');
+  assert.equal(stateOverride.stateDir, '/tmp/sandbox-state');
 });
 
 test('formatHookOutput shapes payloads accurately for every host', () => {

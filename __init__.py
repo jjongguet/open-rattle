@@ -142,6 +142,10 @@ _TEST_CASE_RES: Tuple[re.Pattern[str], ...] = (
     re.compile(r"^\s*#\[test\]"),
     re.compile(r"^\s*func\s+Test\w+\s*\("),
 )
+_SKIPPED_TEST_CASE_RES: Tuple[re.Pattern[str], ...] = (
+    re.compile(r"(?:^|[^\w$.])(?:it|test)(?:\.(?:concurrent|sequential|each|for|serial|parallel))*\.(?:skip|only|fixme)\s*\("),
+    re.compile(r"\b(?:xit|xtest)\s*\("),
+)
 _TEST_ASSERTION_RES: Tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(?:expect|assert|assert_\w+|assertEqual\w*|assertTrue|assertFalse|assertRaises)\s*[.(]"),
     re.compile(r"^\s*assert\s+"),
@@ -313,12 +317,40 @@ def _read_existing_file_safe(file_path: str, cwd: Optional[str] = None) -> Optio
         return None
 
 
+def _looks_like_patch_text(val: Any) -> bool:
+    if not isinstance(val, str):
+        return False
+    return (
+        "*** Begin Patch" in val
+        or bool(re.search(r"^diff --git ", val, re.MULTILINE))
+        or (bool(re.search(r"^\+\+\+ ", val, re.MULTILINE)) and bool(re.search(r"^--- ", val, re.MULTILINE)))
+        or bool(re.search(r"^@@ ", val, re.MULTILINE))
+    )
+
+
+def _extract_patch_text(inp: Dict[str, Any], tool_name: str = "") -> Optional[str]:
+    for key in ("patch", "patchText", "diff"):
+        val = inp.get(key)
+        if isinstance(val, str):
+            return val
+    norm_tool = str(tool_name or "").strip().lower()
+    is_patch_tool = norm_tool in ("apply_patch", "patch", "patch_file")
+    for key in ("command", "input"):
+        val = inp.get(key)
+        if isinstance(val, str) and (is_patch_tool or _looks_like_patch_text(val)):
+            return val
+    return None
+
+
 def _extract_edit_pair(entry: Any) -> Optional[Tuple[str, str]]:
     if not isinstance(entry, dict):
         return None
     if isinstance(entry.get("new_string"), str):
         old_s = entry["old_string"] if isinstance(entry.get("old_string"), str) else ""
         return (old_s, entry["new_string"])
+    if isinstance(entry.get("new_str"), str):
+        old_s = entry["old_str"] if isinstance(entry.get("old_str"), str) else ""
+        return (old_s, entry["new_str"])
     if isinstance(entry.get("Replacement"), str):
         old_s = entry["Target"] if isinstance(entry.get("Target"), str) else ""
         return (old_s, entry["Replacement"])
@@ -383,7 +415,7 @@ def _scan_removed_test_lines(file_path: str, added_lines: List[str], removed_lin
         return []
     findings: List[Dict[str, str]] = []
     removed_tests = _count_matching_lines(removed_lines, _TEST_CASE_RES)
-    added_tests = _count_matching_lines(added_lines, _TEST_CASE_RES)
+    added_tests = _count_matching_lines(added_lines, _TEST_CASE_RES + _SKIPPED_TEST_CASE_RES)
     removed_asserts = _count_matching_lines(removed_lines, _TEST_ASSERTION_RES)
     added_asserts = _count_matching_lines(added_lines, _TEST_ASSERTION_RES)
     removed_strict = _count_matching_lines(removed_lines, (_STRICT_ASSERTION_RE,))
@@ -452,14 +484,13 @@ def _extract_diff_lines(tool_name: str, inp: Dict[str, Any], cwd: Optional[str] 
         a, r = _diff_lines_multiset(_split_lines(pair[1]), _split_lines(pair[0]))
         return a, r, pair[1].replace("\r\n", "\n").replace("\r", "\n")
 
-    for key in ("patch", "patchText", "diff"):
-        val = inp.get(key)
-        if isinstance(val, str):
-            a, r = _extract_patch_diff_lines(val)
-            return a, r, val.replace("\r\n", "\n").replace("\r", "\n")
+    patch_text = _extract_patch_text(inp, tool_name)
+    if patch_text is not None:
+        a, r = _extract_patch_diff_lines(patch_text)
+        return a, r, patch_text.replace("\r\n", "\n").replace("\r", "\n")
 
     full_content: Optional[str] = None
-    for key in ("content", "Content", "CodeContent", "new_content", "new_source", "text"):
+    for key in ("content", "Content", "CodeContent", "new_content", "new_source", "file_text", "text"):
         if isinstance(inp.get(key), str):
             full_content = inp[key]
             break
@@ -479,7 +510,7 @@ def _extract_diff_lines(tool_name: str, inp: Dict[str, Any], cwd: Optional[str] 
 
 
 def _reconstruct_contract_text(inp: Dict[str, Any], existing_text: Optional[str]) -> Optional[str]:
-    for key in ("content", "Content", "CodeContent", "new_content", "new_source", "text"):
+    for key in ("content", "Content", "CodeContent", "new_content", "new_source", "file_text", "text"):
         if isinstance(inp.get(key), str):
             return inp[key]
 
@@ -635,11 +666,7 @@ def evaluate_pre_tool(
         inp = {}
 
     file_path = _get_file_path(inp)
-    raw_patch = ""
-    for key in ("patch", "patchText", "diff"):
-        if isinstance(inp.get(key), str):
-            raw_patch = inp[key]
-            break
+    raw_patch = _extract_patch_text(inp, normalized_tool) or ""
 
     if not file_path and "*** Begin Patch" in raw_patch:
         sections = _parse_apply_patch_sections(raw_patch)

@@ -1,3 +1,6 @@
 {
-  "name": "open-rattle"
+  "name": "open-rattle",
+  "commands": "commands/",
+  "skills": "skills/",
+  "hooks": "hooks/copilot-hooks.json"
 }
