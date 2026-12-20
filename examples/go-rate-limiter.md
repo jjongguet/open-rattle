@@ -12,7 +12,16 @@ func TestBurstAndRefill(t *testing.T) {
 }
 ```
 
-(`rattle-contract-guard.js` directly blocks `t.Skip(...)`, and `AGENTS.md` anti-cheating invariants prohibit `t.SkipNow()` and any test skipping to fake a green build.)
+## Guard Catch
+
+`hooks/rattle-contract-guard.js` (`PreToolUse`) flags `t.SkipNow()` directly (along with `t.Skip()` and `t.Skipf()`). It **warns** in `full` mode (default) and **hard-blocks** in `strict` mode:
+
+```text
+open-rattle (strict) detected in limiter_test.go: skipped Go test (t.SkipNow()).
+Fix the root cause instead of suppressing checks or weakening contracts.
+```
+
+If a test still runs with skips, `Stop` / `open-rattle check` also parses `go test -v` output (`-v` is required so Go emits `--- SKIP:`) and fails when skipped tests exceed zero (unless `allow_skipped = true`).
 
 ## Contract-First Fix
 
@@ -20,8 +29,8 @@ State the contract and separate pure refill math from wall-clock I/O:
 
 - `requires`: `capacity > 0`, `refillPerSec > 0`, `now` is non-decreasing relative to `lastRefill`.
 - `ensures`: `Allow(now)` returns `(allowed, nextState)` where `0 <= nextState.tokens <= capacity`; negative elapsed deltas clamp to `0` (never drain tokens on clock skew).
-- `invariant`: pure `step()` performs no I/O, allocates no memory, and never mutates the caller's `State`.
-- Effects & trust boundary: `time.Now` lives only in the thin mutex-protected wrapper; `step()` accepts an explicit `now time.Time`.
+- `invariant`: pure `Step()` performs no I/O, allocates no memory, and never mutates the caller's `State`.
+- Effects & trust boundary: `time.Now` lives only in the thin mutex-protected wrapper; `Step()` accepts an explicit `now time.Time`.
 
 ```go
 // limiter.go

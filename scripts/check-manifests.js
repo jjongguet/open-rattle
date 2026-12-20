@@ -45,6 +45,96 @@ const COMMAND_NAMES = [
   'open-rattle-help',
 ];
 
+const NON_GEMINI_PLUGIN_MANIFESTS = new Set([
+  '.github/plugin/plugin.json',
+  '.github/plugin/marketplace.json',
+  'plugin.json',
+]);
+
+const REQUIRED_PACKAGE_FILES = [
+  '.claude-plugin/plugin.json',
+  '.claude-plugin/marketplace.json',
+  '.codex-plugin/',
+  '.agents/',
+  '.github/plugin/',
+  '.devin-plugin/',
+  '.grok-plugin/',
+  '.kimi-plugin/',
+  '.openclaw/',
+  'gemini-extension.json',
+  'plugin.json',
+];
+
+function extractMethodBody(source, signatureRe) {
+  const match = signatureRe.exec(source);
+  if (!match) return null;
+  const openBrace = source.indexOf('{', match.index + match[0].length - 1);
+  if (openBrace === -1) return null;
+  let depth = 0;
+  let i = openBrace;
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === '/' && next === '/') {
+      const nl = source.indexOf('\n', i + 2);
+      i = nl === -1 ? source.length : nl + 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2);
+      i = end === -1 ? source.length : end + 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      i += 1;
+      while (i < source.length) {
+        if (source[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === quote) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return source.slice(openBrace + 1, i);
+      }
+    }
+    i += 1;
+  }
+  return null;
+}
+
+function isGeminiCommandsDir(rawRef) {
+  if (typeof rawRef !== 'string') return false;
+  const normalized = rawRef.trim().replace(/^\.\//, '').replace(/\/+$/, '');
+  return normalized === 'commands';
+}
+
+function checkNonGeminiCommands(obj, manifestRel, errors, prefix = '') {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+  if (!Object.prototype.hasOwnProperty.call(obj, 'commands')) return;
+  const val = obj.commands;
+  const label = prefix ? `${prefix}.commands` : 'commands';
+  if (typeof val === 'string' && isGeminiCommandsDir(val)) {
+    errors.push(`${manifestRel}: ${label} must not point to "commands/" (Gemini .toml directory)`);
+  } else if (Array.isArray(val)) {
+    val.forEach((item, idx) => {
+      if (isGeminiCommandsDir(item)) {
+        errors.push(`${manifestRel}: ${label}[${idx}] must not point to "commands/" (Gemini .toml directory)`);
+      }
+    });
+  }
+}
+
 const PATH_KEYS = ['hooks', 'skills', 'commands', 'rules', 'main', 'contextFileName', 'systemPromptPath'];
 
 function readNormalized(fullPath) {
@@ -217,6 +307,26 @@ function checkManifests(rootDir = ROOT) {
 
     if (rel === '.claude-plugin/plugin.json' && Object.prototype.hasOwnProperty.call(parsed, 'icon')) {
       checkReferencedPath(rel, 'icon', parsed.icon, baseDir, rootDir, errors);
+    }
+
+    if (NON_GEMINI_PLUGIN_MANIFESTS.has(rel)) {
+      checkNonGeminiCommands(parsed, rel, errors);
+      if (parsed && Array.isArray(parsed.plugins)) {
+        parsed.plugins.forEach((pluginEntry, idx) => {
+          checkNonGeminiCommands(pluginEntry, rel, errors, `plugins[${idx}]`);
+        });
+      }
+    }
+
+    if (rel === 'package.json') {
+      const filesList = Array.isArray(parsed && parsed.files)
+        ? new Set(parsed.files.map((entry) => (typeof entry === 'string' ? entry.trim() : '')))
+        : new Set();
+      for (const reqFile of REQUIRED_PACKAGE_FILES) {
+        if (!filesList.has(reqFile)) {
+          errors.push(`package.json: "files" must include "${reqFile}"`);
+        }
+      }
     }
   }
 
@@ -420,6 +530,39 @@ function checkManifests(rootDir = ROOT) {
     }
   } catch (err) {
     errors.push(`Failed to validate hooks/copilot-hooks.json: ${err.message}`);
+  }
+
+  // 9. Semantic regression guard for OpenCode plugin setup() scope.
+  const openCodeRel = '.opencode/plugins/open-rattle.mjs';
+  try {
+    const openCodeText = readNormalized(path.join(rootDir, openCodeRel));
+    const exportIdx = openCodeText.indexOf('export default');
+    const moduleScope = exportIdx === -1 ? '' : openCodeText.slice(0, exportIdx);
+    const hasModuleBaseDir = /(?:^|[;\n])\s*(?:const|let|var)\s+baseDir\b/.test(moduleScope);
+    const setupBody = extractMethodBody(openCodeText, /\basync\s+setup\s*\([^)]*\)\s*\{/);
+    if (setupBody !== null) {
+      const strippedSetup = setupBody
+        .replace(/\/\/[^\n]*/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '');
+      const usageRe = /(?<![.\w$])baseDir\b/g;
+      const declMatch = /\b(?:const|let|var)\s+baseDir\b/.exec(strippedSetup);
+      let firstUsageIdx = -1;
+      let usageMatch;
+      while ((usageMatch = usageRe.exec(strippedSetup)) !== null) {
+        if (declMatch && usageMatch.index >= declMatch.index && usageMatch.index <= declMatch.index + declMatch[0].length) {
+          continue;
+        }
+        firstUsageIdx = usageMatch.index;
+        break;
+      }
+      if (firstUsageIdx !== -1 && !hasModuleBaseDir && (!declMatch || firstUsageIdx < declMatch.index)) {
+        errors.push(
+          `${openCodeRel}: setup() references "baseDir" without declaring it in setup or plugin scope.`,
+        );
+      }
+    }
+  } catch (err) {
+    errors.push(`Failed to validate ${openCodeRel}: ${err.message}`);
   }
 
   return errors;

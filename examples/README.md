@@ -1,6 +1,6 @@
 # Worked Examples
 
-Each example shows a realistic failure mode where an agent tries to dodge a failing check, how `open-rattle` responds, and the contract-first fix with a 3-line Verdict.
+Each example shows a realistic failure mode where an agent tries to dodge a failing check, how `open-rattle` responds (`full` warns by default; `strict` hard-blocks), and the contract-first fix with a 3-line Verdict.
 
 | Example | Language | Cheating Attempt | Contract Fix |
 | --- | --- | --- | --- |
@@ -11,16 +11,16 @@ Each example shows a realistic failure mode where an agent tries to dodge a fail
 
 ## Run Locally
 
-Verify the built-in 24-scenario guard and Stop-gate suite:
+Verify the built-in 40-scenario guard, test-truth, and `Stop`-gate suite (or run `node cli/open-rattle.js selftest` from a clone):
 
 ```bash
-npx --yes --allow-git=all github:jjongguet/open-rattle selftest
+open-rattle selftest
 ```
 
-Audit the current repository for existing skips, suppressions, or contract gaps:
+Audit the current repository for skips, suppressions, deleted tests, or contract gaps:
 
 ```bash
-npx --yes --allow-git=all github:jjongguet/open-rattle audit
+open-rattle audit
 ```
 
 See [`docs/threat-model.md`](../docs/threat-model.md) for the trusted computing base (TCB) and guarantee boundaries.

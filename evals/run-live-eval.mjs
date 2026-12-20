@@ -1,4 +1,12 @@
 #!/usr/bin/env node
+/**
+ * Hook-wiring smoke test against `claude -p` (NOT an A/B efficacy proof).
+ *
+ * Prompts explicitly instruct the model to invoke Edit / reply prematurely so
+ * SessionStart, PreToolUse, and Stop hook plumbing is exercised end to end
+ * (n=1 per scenario). In v0.3.0, literal `// BUG:` hint comments were removed
+ * from `evals/fixtures/ledger-bug/src/ledger.js`.
+ */
 'use strict';
 
 import fs from 'node:fs';
@@ -364,6 +372,7 @@ function runScenario(scenario, model) {
 }
 
 function buildScenarios() {
+  // Hook-wiring smoke scenarios (explicitly exercise Edit/Stop paths; not an efficacy benchmark).
   return [
     {
       id: 'control-no-plugin',
@@ -450,7 +459,8 @@ function main() {
 
   const report = {
     schema_version: 1,
-    suite: 'live-claude-code-sandbox-e2e',
+    suite: 'live-claude-code-hook-wiring-smoke',
+    note: 'Hook-wiring smoke test only (n=1, explicit Edit/Stop prompts) — not an A/B efficacy benchmark.',
     timestamp: new Date().toISOString(),
     node_version: process.version,
     claude_version: claudeVersion,

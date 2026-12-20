@@ -676,8 +676,8 @@ if (isMain) {
   }
 
   process.stdout.write(
-    `Deterministic eval (strict): total=${report.total} TP=${report.tp} TN=${report.tn} FP=${report.fp} FN=${report.fn} ` +
-      `precision=${report.precision} recall=${report.recall} f1=${report.f1} duration_ms=${report.duration_ms}\n`
+    `Unit regression suite (strict, author-written — not a held-out benchmark): total=${report.total} ` +
+      `TP=${report.tp} TN=${report.tn} FP=${report.fp} FN=${report.fn} duration_ms=${report.duration_ms}\n`
   );
   const misses = report.cases.filter((c) => !c.correct);
   if (misses.length > 0) {

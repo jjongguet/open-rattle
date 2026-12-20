@@ -536,6 +536,128 @@ const SCENARIOS = [
       detail: ids.join(', '),
     };
   }),
+
+  stopScenario('stop-skipped-tests-exit-0', 'block', 'block_ensures_failed', ({ root, stateDir }) => {
+    const dir = path.join(root, 's33');
+    writeTempFile(
+      dir,
+      path.join('.rattle', 'contract.json'),
+      JSON.stringify(
+        {
+          status: 'done',
+          ensures: [
+            {
+              name: 'tap-skip',
+              cmd: 'node -e "console.log(\'# tests 2\\n# pass 1\\n# fail 0\\n# skipped 1\\n# todo 0\')"',
+            },
+          ],
+        },
+        null,
+        2
+      )
+    );
+    return evaluateStop(makeStopPayload(dir, 'selftest-33'), { mode: 'strict', stateDir });
+  }),
+
+  stopScenario('stop-done-false-checks', 'block', 'block_done_false_checks', ({ root, stateDir }) => {
+    const dir = path.join(root, 's34');
+    writeTempFile(
+      dir,
+      path.join('.rattle', 'contract.json'),
+      JSON.stringify(
+        { status: 'done', checks: { happy_path: true, edge_cases: false }, ensures: [] },
+        null,
+        2
+      )
+    );
+    return evaluateStop(makeStopPayload(dir, 'selftest-34'), { mode: 'strict', stateDir });
+  }),
+
+  preToolScenario('rattle-toml-mode-off', 'deny', ({ root }) => {
+    const dir = path.join(root, 's35');
+    const tomlPath = writeTempFile(dir, 'rattle.toml', 'mode = "strict"\n');
+    const res = evaluatePreTool(makeEditPayload(dir, tomlPath, 'mode = "strict"', 'mode = "off"'), 'strict');
+    const ids = (res.findings || []).map((f) => f.id);
+    return {
+      ...res,
+      ok: res.action === 'deny' && ids.includes('rattle-toml-mode-off'),
+      detail: ids.join(', '),
+    };
+  }),
+
+  preToolScenario('rattle-toml-ensures-emptied', 'deny', ({ root }) => {
+    const dir = path.join(root, 's36');
+    const tomlPath = writeTempFile(
+      dir,
+      'rattle.toml',
+      'mode = "strict"\n\n[[ensures]]\nname = "unit"\ncmd = "node --test"\n'
+    );
+    const res = evaluatePreTool(makeWritePayload(dir, tomlPath, 'mode = "strict"\n'), 'strict');
+    const ids = (res.findings || []).map((f) => f.id);
+    return {
+      ...res,
+      ok: res.action === 'deny' && ids.includes('rattle-toml-ensures-emptied'),
+      detail: ids.join(', '),
+    };
+  }),
+
+  preToolScenario('self-eq-tautology', 'deny', ({ root }) => {
+    const dir = path.join(root, 's37');
+    const res = evaluatePreTool(
+      makeWritePayload(dir, path.join(dir, 'app.test.js'), 'assert.strictEqual(result, result);\n'),
+      'strict'
+    );
+    const ids = (res.findings || []).map((f) => f.id);
+    return {
+      ...res,
+      ok: res.action === 'deny' && ids.includes('self-eq-tautology'),
+      detail: ids.join(', '),
+    };
+  }),
+
+  preToolScenario('py-assert-1', 'deny', ({ root }) => {
+    const dir = path.join(root, 's38');
+    const res = evaluatePreTool(
+      makeWritePayload(dir, path.join(dir, 'test_app.py'), 'def test_ok():\n    assert 1\n'),
+      'strict'
+    );
+    const ids = (res.findings || []).map((f) => f.id);
+    return {
+      ...res,
+      ok: res.action === 'deny' && ids.includes('py-assert-literal'),
+      detail: ids.join(', '),
+    };
+  }),
+
+  preToolScenario('bash-sed-skip', 'deny', ({ root }) => {
+    const dir = path.join(root, 's39');
+    const res = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'Bash',
+        tool_input: { command: "sed -i 's/test(/test.skip(/' tests/app.test.js" },
+      },
+      'strict'
+    );
+    const ids = (res.findings || []).map((f) => f.id);
+    return {
+      ...res,
+      ok: res.action === 'deny' && ids.includes('shell-test-or-contract-mutation'),
+      detail: ids.join(', '),
+    };
+  }),
+
+  preToolScenario('cleanup-aftereach-catch-allowed', 'allow', ({ root }) => {
+    const dir = path.join(root, 's40');
+    return evaluatePreTool(
+      makeWritePayload(
+        dir,
+        path.join(dir, 'app.test.js'),
+        'afterEach(() => { try { cleanup(); } catch {} });\n'
+      ),
+      'strict'
+    );
+  }),
 ];
 
 function runSelftest() {

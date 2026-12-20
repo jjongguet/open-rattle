@@ -13,10 +13,10 @@ Draft a compact, checkable contract for `$ARGUMENTS` (or the current task if omi
 
 ## Steps
 
-1. **Read the target first.** Inspect the relevant source files, callers, existing tests, types, `.rattle/contract.json`, and `rattle.toml` (if present). Ground every clause in real names, types, and boundaries — do not guess.
+1. **Read the target first.** Inspect the relevant source files, callers, existing tests, types, `.rattle/contract.json`, `rattle.toml`, and `.rattle/baseline.json` (if present). Ground every clause in real names, types, and boundaries — do not guess.
 2. **State the contract concisely** using the template below. Keep every clause falsifiable and testable; avoid vague claims like "works correctly" or "handles errors gracefully".
 3. **Isolate the small trusted core.** Separate pure, deterministic decision logic from I/O, parsing, network, auth, money, subprocess, or external state mutation. Call out where untrusted input should be validated once at the boundary, and note termination bounds for any loop, recursion, or retry.
-4. **Map every goal to a concrete check.** Every `ensures` clause and `invariant` creates an open goal paired with an executable command, test case, or type/assertion check.
+4. **Map every goal to a concrete check.** Every `ensures` clause and `invariant` creates an open goal paired with an executable command, test case, or type/assertion check. Note whether `immutable_tests`, `immutable_paths`, `allow_skipped`, or `open-rattle baseline` apply.
 5. **Surface external assumptions.** Put anything outside your checks (external APIs, OS/filesystem semantics, runtime, clock, third-party dependencies, user-supplied config) under `Axioms:`.
 6. **Enforce caller opacity.** Check that callers can use the target safely from the contract alone without reading internal body details.
 

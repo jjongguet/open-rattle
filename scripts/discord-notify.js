@@ -45,10 +45,11 @@ function buildEmbed({ title, description, url, color, fields, footer, timestamp 
   return embed;
 }
 
-function buildEventEmbed(eventName, payload, repo = DEFAULT_REPO) {
+function buildEventEmbed(eventName, payload, repo = DEFAULT_REPO, { ownerLogin = 'jjongguet' } = {}) {
   if (!payload || typeof payload !== 'object') return null;
   const action = String(payload.action || '');
   const event = String(eventName || '');
+  const owner = String(ownerLogin || 'jjongguet').trim() || 'jjongguet';
 
   if (event === 'external_pr_review') {
     const pr = payload.pull_request || {};
@@ -57,7 +58,7 @@ function buildEventEmbed(eventName, payload, repo = DEFAULT_REPO) {
     const branch = (pr.head && pr.head.ref) || 'unknown';
     const author = (pr.user && pr.user.login) || 'unknown';
     return buildEmbed({
-      title: `External PR needs @jjongguet approval: #${num}`,
+      title: `External PR needs @${owner} approval: #${num}`,
       description: pr.title || '',
       url: pr.html_url,
       color: 0xf59e0b,
@@ -76,9 +77,9 @@ function buildEventEmbed(eventName, payload, repo = DEFAULT_REPO) {
     const num = pr.number != null ? String(pr.number) : '?';
     const headRepo = (pr.head && pr.head.repo && pr.head.repo.full_name) || 'deleted-fork';
     const author = (pr.user && pr.user.login) || 'unknown';
-    const reviewer = (payload.review && payload.review.user && payload.review.user.login) || 'jjongguet';
+    const reviewer = (payload.review && payload.review.user && payload.review.user.login) || owner;
     return buildEmbed({
-      title: `External PR approved by @jjongguet: #${num}`,
+      title: `External PR approved by @${owner}: #${num}`,
       description: pr.title || '',
       url: pr.html_url,
       color: 0x22c55e,
@@ -119,7 +120,7 @@ function buildEventEmbed(eventName, payload, repo = DEFAULT_REPO) {
     });
   }
 
-  if (event === 'pull_request_target' || event === 'pull_request') {
+  if (event === 'pull_request') {
     const pr = payload.pull_request || {};
     if (action !== 'closed' || pr.merged !== true) return null;
     const num = pr.number != null ? String(pr.number) : '?';
@@ -264,7 +265,8 @@ async function main() {
     process.stdout.write('discord-notify: unreadable GitHub event payload; skipping.\n');
     return;
   }
-  const embed = buildEventEmbed(eventName, payload, repo);
+  const ownerLogin = (process.env.OWNER_LOGIN || '').trim() || undefined;
+  const embed = buildEventEmbed(eventName, payload, repo, ownerLogin ? { ownerLogin } : undefined);
   if (!embed) {
     process.stdout.write(`discord-notify: no alert mapped for event=${eventName} action=${payload.action || ''}.\n`);
     return;

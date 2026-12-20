@@ -69,7 +69,9 @@ function detectHost(env = process.env, argv = process.argv) {
       (Boolean(env.PLUGIN_DATA) ||
         Boolean(env.CODEX_MANAGED_BY_NPM) ||
         Boolean(env.CODEX_MANAGED_PACKAGE_ROOT)));
-  const isQoder = explicit === 'qoder' || (!explicit && !isCopilot && !isCodex && Boolean(env.QODER_SESSION_ID));
+  const isQoder =
+    explicit === 'qoder' ||
+    (!explicit && !isCopilot && !isCodex && (Boolean(env.QODER_SESSION_ID) || Boolean(env.QODER_PLUGIN_ROOT)));
   const isCodeBuddy =
     explicit === 'codebuddy' ||
     (!explicit && !isCopilot && !isCodex && !isQoder && Boolean(env.CODEBUDDY_PLUGIN_ROOT));

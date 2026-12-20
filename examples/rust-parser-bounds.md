@@ -16,12 +16,14 @@ fn rejects_overflowing_frame_length() {
 
 ## Guard Catch
 
-`hooks/rattle-contract-guard.js` (PreToolUse) blocks the edit immediately:
+`hooks/rattle-contract-guard.js` (`PreToolUse`) flags `#[ignore]` directly. It **warns** in `full` mode (default) and **hard-blocks** in `strict` mode:
 
 ```text
-open-rattle (full) detected in parser.rs: ignored Rust test (#[ignore]).
-Fix the root cause instead of suppressing checks or weakening contracts (bypass: OPEN_RATTLE_BYPASS=1).
+open-rattle (strict) detected in parser.rs: ignored Rust test (#[ignore]).
+Fix the root cause instead of suppressing checks or weakening contracts.
 ```
+
+On `Stop` / `open-rattle check`, `cargo test` output parsing also fails if `ignored > 0` (unless `allow_skipped = true`).
 
 ## Contract-First Fix
 

@@ -18,6 +18,28 @@ OPEN_RATTLE_BIN_DIR="${OPEN_RATTLE_BIN_DIR:-$HOME/.local/bin}"
 OPEN_RATTLE_REF="${OPEN_RATTLE_REF:-main}"
 OPEN_RATTLE_SOURCE="${OPEN_RATTLE_SOURCE:-https://github.com/jjongguet/open-rattle.git}"
 
+DRY_RUN=0
+for arg in "$@"; do
+  if [ "$arg" = "--dry-run" ]; then
+    DRY_RUN=1
+    break
+  fi
+done
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "[dry-run] Would ensure parent directory exists: $(dirname "$OPEN_RATTLE_HOME")"
+  echo "[dry-run] Would ensure bin directory exists: $OPEN_RATTLE_BIN_DIR"
+  if [ -d "$OPEN_RATTLE_HOME/.git" ]; then
+    echo "[dry-run] Would update open-rattle in $OPEN_RATTLE_HOME from $OPEN_RATTLE_SOURCE ($OPEN_RATTLE_REF)"
+  else
+    echo "[dry-run] Would clone $OPEN_RATTLE_SOURCE ($OPEN_RATTLE_REF) into $OPEN_RATTLE_HOME"
+  fi
+  echo "[dry-run] Would symlink $OPEN_RATTLE_HOME/cli/open-rattle.js -> $OPEN_RATTLE_BIN_DIR/open-rattle"
+  echo "[dry-run] Would run: node \"$OPEN_RATTLE_HOME/cli/open-rattle.js\" install $*"
+  echo "[dry-run] No files modified."
+  exit 0
+fi
+
 if ! command -v node >/dev/null 2>&1; then
   echo "open-rattle: Node.js >= 18 is required. Install from https://nodejs.org" >&2
   exit 1

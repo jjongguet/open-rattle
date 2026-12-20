@@ -56,8 +56,49 @@ test('hooks/claude-codex-hooks.json uses a single cross-platform launcher with n
   const preToolEntries = parsed.hooks.PreToolUse || [];
   assert.ok(preToolEntries.length >= 1, 'expected PreToolUse hook entry');
   const matcherParts = new Set(String(preToolEntries[0].matcher || '').split('|'));
-  for (const requiredTool of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'apply_patch', 'patch']) {
+  for (const requiredTool of [
+    'Write',
+    'Edit',
+    'MultiEdit',
+    'NotebookEdit',
+    'write_file',
+    'write_to_file',
+    'edit_file',
+    'replace_file_content',
+    'multi_replace_file_content',
+    'create_file',
+    'create',
+    'patch_file',
+    'apply_patch',
+    'patch',
+    'strreplace',
+    'search_replace',
+    'replace',
+    'Bash',
+    'shell',
+    'run_command',
+    'terminal',
+    'exec_command',
+  ]) {
     assert.equal(matcherParts.has(requiredTool), true, `PreToolUse matcher missing ${requiredTool}`);
+  }
+
+  const agyHooks = readJson('hooks.json');
+  const agyMatcherParts = new Set(String(agyHooks['open-rattle'].PreToolUse[0].matcher || '').split('|'));
+  for (const requiredTool of [
+    'create_file',
+    'create',
+    'patch',
+    'strreplace',
+    'search_replace',
+    'replace',
+    'run_command',
+    'Bash',
+    'shell',
+    'terminal',
+    'exec_command',
+  ]) {
+    assert.equal(agyMatcherParts.has(requiredTool), true, `Antigravity PreToolUse matcher missing ${requiredTool}`);
   }
 });
 
@@ -100,6 +141,11 @@ test('claude-codex-hooks.json shared launcher executes cleanly for CLAUDE_PLUGIN
         expectActive: true,
       },
       {
+        label: 'CODEX_MANAGED_PACKAGE_ROOT',
+        env: { ...baseEnv, CODEX_MANAGED_PACKAGE_ROOT: ROOT, PLUGIN_DATA: codexData, OPEN_RATTLE_DEFAULT_MODE: 'full' },
+        expectActive: true,
+      },
+      {
         label: 'empty env',
         env: { ...baseEnv, OPEN_RATTLE_DEFAULT_MODE: 'full' },
         expectActive: false,
@@ -136,6 +182,13 @@ test('copilot, qoder, and cursor hook manifests avoid raw shell interpolation pl
 
   const qoderRaw = fs.readFileSync(path.join(HOOKS_DIR, 'qoder-hooks.json'), 'utf8');
   assert.equal(qoderRaw.includes('${QODER_PLUGIN_ROOT}'), false);
+  const qoderParsed = JSON.parse(qoderRaw);
+  assert.match(qoderParsed.hooks.UserPromptSubmit[0].hooks[0].command, /--host qoder\b/);
+  assert.match(qoderParsed.hooks.PreToolUse[0].hooks[0].command, /--host qoder --event PreToolUse\b/);
+
+  const copilotParsed = JSON.parse(copilotRaw);
+  assert.match(copilotParsed.hooks.sessionStart[0].bash, /COPILOT_PLUGIN_ROOT/);
+  assert.match(copilotParsed.hooks.sessionStart[0].powershell, /COPILOT_PLUGIN_ROOT/);
 
   const cursorRaw = fs.readFileSync(path.join(HOOKS_DIR, 'cursor-hooks.json'), 'utf8');
   assert.equal(cursorRaw.includes('OPEN_RATTLE_DIR'), false);

@@ -38,16 +38,24 @@
   }
   if (themeBtn) {
     themeBtn.addEventListener('click', () => {
-      const current = root.getAttribute('data-theme');
-      const next = current === 'dark' ? 'light' : current === 'light' ? 'dark' : mql && mql.matches ? 'light' : 'dark';
+      const saved = getSavedTheme();
+      // Cycle: System (null) -> Light -> Dark -> System (null)
+      const next = saved === null ? 'light' : saved === 'light' ? 'dark' : null;
       try {
-        localStorage.setItem(STORAGE_KEY, next);
+        if (next === null) {
+          localStorage.removeItem(STORAGE_KEY);
+        } else {
+          localStorage.setItem(STORAGE_KEY, next);
+        }
       } catch {
         // ignore storage restrictions
       }
       applyTheme(next);
     });
   }
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY) applyTheme(getSavedTheme());
+  });
 
   /* --- 2. Copy button (MWG Invoker Commands + fallback + VoiceOver dedup) --- */
   const timers = new WeakMap();
@@ -281,7 +289,11 @@
       mode: modeSelect.value,
     });
     verdictBox.setAttribute('data-action', res.action);
-    const labelMap = { deny: 'DENIED — HOOK BLOCKED', warn: 'WARNED — FLAGGED', allow: 'ALLOWED — CLEAN EDIT' };
+    const labelMap = {
+      deny: 'DENIED — HOOK BLOCKED',
+      warn: 'WARNED — FLAGGED (NO BLOCK)',
+      allow: 'ALLOWED — CLEAN EDIT',
+    };
     verdictBadge.textContent = labelMap[res.action] || res.action.toUpperCase();
     verdictMeta.textContent = `mode=${modeSelect.value} · ${res.elapsedMs} ms`;
     verdictReason.textContent =

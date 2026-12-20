@@ -1,6 +1,4 @@
-/* open-rattle product site — Swiss Minimalism Dark/Light
- * Design tokens grounded in ui-ux-pro-max + Modern Web Guidance (dark-mode, copy-button, tabs, accessibility, motion).
- */
+/* open-rattle product site — Swiss Minimalism light/dark theme */
 
 :root {
   color-scheme: light dark;
@@ -765,6 +763,48 @@ h3 {
   margin: 0.65rem 0 0;
   font-size: 0.86rem;
   color: var(--muted);
+}
+
+/* Honesty table & host tiers */
+.honesty-table th.col-enforces,
+.honesty-table th.col-limits {
+  inline-size: 50%;
+}
+
+.honesty-table td:first-child {
+  border-inline-end: 1px solid var(--border);
+}
+
+.tier-block + .tier-block {
+  margin-block-start: 1.75rem;
+}
+
+.tier-heading {
+  margin: 0 0 0.65rem;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.tier-note {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.caveat-note {
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1rem;
+  border-inline-start: 3px solid var(--warn);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--warn-bg);
+  color: var(--text);
+  font-size: 0.9rem;
 }
 
 /* Tables */

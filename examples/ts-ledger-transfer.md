@@ -13,12 +13,14 @@ it.skip('rejects transfer overflowing MAX_SAFE_INTEGER', () => {
 
 ## Guard Catch
 
-`hooks/rattle-contract-guard.js` (PreToolUse) blocks the edit immediately:
+`hooks/rattle-contract-guard.js` (`PreToolUse`) flags `it.skip(...)` directly. It **warns** in `full` mode (default) and **hard-blocks** in `strict` mode:
 
 ```text
-open-rattle (full) detected in ledger.test.ts: test skip (.skip()).
-Fix the root cause instead of suppressing checks or weakening contracts (bypass: OPEN_RATTLE_BYPASS=1).
+open-rattle (strict) detected in ledger.test.ts: test skip (.skip()).
+Fix the root cause instead of suppressing checks or weakening contracts.
 ```
+
+On `Stop` / `open-rattle check`, `node:test`/TAP and Jest/Vitest output parsing also fails if `skipped > 0` or `todo > 0` even when the test runner exits `0` (unless `allow_skipped = true`).
 
 ## Contract-First Fix
 

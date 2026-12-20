@@ -60,7 +60,7 @@ body:
     id: version
     attributes:
       label: open-rattle version / commit & Node.js version
-      placeholder: "open-rattle 0.2.1 · node v22.14.0"
+      placeholder: "open-rattle 0.3.0 · node v22.14.0"
     validations:
       required: true
   - type: textarea

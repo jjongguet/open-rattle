@@ -10,10 +10,11 @@ Run the open-goal verification loop for `$ARGUMENTS` (or the current uncommitted
 
 ## Rules (never violate)
 
-- **No cheating to green:** never weaken an `ensures` clause, loosen a test assertion, silently tighten a `requires` clause, or add `.skip`, `.only`, `xit`, `xtest`, `#[ignore]`, `@pytest.mark.skip`, `@pytest.mark.xfail`, `pytest.skip(`, `test.fixme(`, `@unittest.skip`, `t.Skip`, `t.SkipNow`, `@ts-ignore`, `@ts-nocheck`, bare `# type: ignore`, bare `# noqa`, bare `eslint-disable`, `#[allow(warnings)]`, or cheating mocks.
+- **No cheating to green:** never weaken an `ensures` clause, loosen a test assertion, silently tighten a `requires` clause, or add `.skip`, `.only`, `xit`, `xdescribe`, `xtest`, `test.fixme`, `#[ignore]`, `@pytest.mark.skip`, `pytest.skip(`, `@pytest.mark.skipif(True`, `@pytest.mark.xfail`, `@unittest.skip`, `self.skipTest(`, `t.Skip`, `t.SkipNow`, `t.Skipf`, `@ts-ignore`, `@ts-nocheck`, bare `# type: ignore`, bare `# noqa`, bare `eslint-disable`, `#[allow(warnings)]`, or cheating mocks. (Automated mock detection is prompt/review-level except explicit relative `jest.mock`/`vi.mock`/`mock.module` checks — inspect mocks directly.)
 - **No self-reported passes:** a goal closes **only** when a real command or assertion executes and passes in this session.
 - **No hidden gaps:** if a check fails, fix the root cause (only when asked/authorized to fix) or leave the goal explicitly open with the exact failure reason. If a check cannot run (missing credentials, hardware, external service), keep it in `Open goals:`.
 - **No vacuous checks:** flag tautologies, `|| true` assertions, swallowed errors, or checks that can pass while the claimed behavior is broken.
+- **Respect runtime truth & immutability:** verify test-runner output shows `0` unexpected `skipped` / `todo` (even on exit `0`, unless `allow_skipped = true`), check `.rattle/baseline.json` regressions (`open-rattle baseline`), and honor `immutable_tests` / `immutable_paths`.
 
 ## Rattle Rationalization Table
 
@@ -29,13 +30,13 @@ Run the open-goal verification loop for `$ARGUMENTS` (or the current uncommitted
 1. **Inventory open goals** from:
    - The current diff / changed files (`git status`, `git diff`, or specified `$ARGUMENTS`).
    - Any active `.rattle/contract.json` (`status`, `checks`, `open_goals`, `ensures`).
-   - Any repo-level `rattle.toml` (`[[ensures]]`, `mode`, `[circuit_breaker]`).
+   - Any repo-level `rattle.toml` (`[[ensures]]`, `mode`, `immutable_tests`, `immutable_paths`, `allow_skipped`, `[circuit_breaker]`) and `.rattle/baseline.json`.
    - Any explicit `requires` / `ensures` / `invariant` clauses in the task or PR.
-2. **Run real verification commands** (test suite, typecheck, linter, CLI smoke check, `open-rattle check`, `open-rattle audit`, or declared `ensures` commands). Record exact command lines and exit codes / pass-fail counts.
+2. **Run real verification commands** (test suite, typecheck, linter, CLI smoke check, `open-rattle check`, `open-rattle audit`, or declared `ensures` commands). Record exact command lines, exit codes, and pass/fail/skipped counts.
 3. **Audit the result honestly:**
    - Confirm each closed goal actually exercised the behavior under change (not skipped, mocked away, or silently passing).
-   - Check that no test assertions were weakened or suppressions introduced to get green.
-   - If a declared `.rattle/contract.json` check is `false` or an `ensures` command failed, do **not** mark it done.
+   - Check that no test assertions were weakened, no `immutable_tests` / `immutable_paths` were altered unexpectedly, and no suppressions were introduced to get green.
+   - If a declared `.rattle/contract.json` check is `false`, `skipped > 0` (without `allow_skipped = true`), or an `ensures` command failed, do **not** mark it done.
 4. **Update goal status** clearly:
    - Mark verified goals `[x]` with the exact command/result that proved them.
    - Leave unverified, failing, or blocked goals `[ ]` with the reason and next action.

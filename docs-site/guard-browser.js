@@ -1,5 +1,5 @@
-/* Pure zero-dependency browser & Node port of hooks/rattle-contract-guard.js
- * Verified for 36/36 (F1=1.000) parity against the Node hook by tests/docs-site.test.js.
+/* Pure zero-dependency browser & Node mirror of hooks/rattle-contract-guard.js
+ * Cross-checked side-by-side against evaluatePreTool() by tests/docs-site.test.js.
  */
 (function (root, factory) {
   const api = factory();
@@ -15,6 +15,7 @@
   const DOC_EXT_RE = /\.(?:md|markdown|txt|rst|adoc)$/i;
   const TEST_FILE_RE = /(?:^|[\\/])(?:__tests__|tests?)[\\/]|(?:^|[\\/])(?:test_[^\\/]*\.(?:py|rs)|tests\.rs)$|(?:\.test\.|\.spec\.|_test\.|\.test_)/i;
   const CONTRACT_FILE_RE = /(?:^|[\\/])\.rattle[\\/]contract\.json$/i;
+  const RATTLE_TOML_FILE_RE = /(?:^|[\\/])rattle\.toml$/i;
   const PY_EXT_RE = /\.(?:py|pyi)$/i;
   const RS_EXT_RE = /\.rs$/i;
 
@@ -30,6 +31,7 @@
     { id: 'test-only', re: /\b(?:it|test|describe)\.only\s*\(/, label: 'isolated test (.only())' },
     { id: 'pytest-skip', re: /@pytest\.mark\.skip\b/, label: 'skipped pytest (@pytest.mark.skip)' },
     { id: 'unittest-skip', re: /@unittest\.skip\b/, label: 'skipped unittest (@unittest.skip)' },
+    { id: 'py-unittest-skip-method', re: /\.skipTest\s*\(/, label: 'skipped unittest (self.skipTest())' },
     { id: 'rust-ignore', re: /#\[ignore\b/, label: 'ignored Rust test (#[ignore])' },
     { id: 'go-skip', re: /\bt\.Skip\s*\(/, label: 'skipped Go test (t.Skip())' },
     { id: 'go-skip-now', re: /\bt\.SkipNow\s*\(/, label: 'skipped Go test (t.SkipNow())' },
@@ -97,6 +99,31 @@
       id: 'vacuous-or-assert',
       re: /\b(?:expect|assert(?:\.ok)?|assert!)\s*\([^)\n]*\|\|\s*true\b|\bassert\b[^\n#]*\bor\s+True\b/,
       label: 'vacuous OR assertion (|| true / or True)',
+    },
+    {
+      id: 'self-eq-tautology',
+      re: /\bassert\.(?:strictEqual|deepStrictEqual|equal)\s*\(\s*(?!(?:true|false|null|undefined)\b)([A-Za-z_$][\w$]*)\s*,\s*\1\s*(?:,|\))|\bexpect\s*\(\s*(?!(?:true|false|null|undefined)\b)([A-Za-z_$][\w$]*)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\2\s*\)/,
+      label: 'tautological self-comparison assertion',
+    },
+    {
+      id: 'literal-eq-tautology',
+      re: /\bassert\.(?:strictEqual|deepStrictEqual|equal)\s*\(\s*(?:(0|[2-9]\d*|\d{2,}|\d+\.\d+|null|undefined)\s*,\s*\1|(['"])((?:\\.|(?!\2).)*)\2\s*,\s*\2\3\2)\s*(?:,|\))|\bexpect\s*\(\s*(?:(0|[2-9]\d*|\d{2,}|\d+\.\d+|null|undefined)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\4|(['"])((?:\\.|(?!\5).)*)\5\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\5\6\5)\s*\)/,
+      label: 'vacuous literal equality assertion',
+    },
+    {
+      id: 'expect-true-truthy',
+      re: /\bexpect\s*\(\s*true\s*\)\s*\.\s*toBeTruthy\s*\(\s*\)/,
+      label: 'vacuous assertion (expect(true).toBeTruthy())',
+    },
+    {
+      id: 'py-assert-literal',
+      re: /^\s*assert\s+(?:\d+)\b(?:\s*,\s*.*)?(?:\s*#.*)?$/,
+      label: 'vacuous assertion (assert <number>)',
+    },
+    {
+      id: 'test-file-sut-mock',
+      re: /(?:\bjest\.mock|\bvi\.mock|\bmock\.module)\s*\(\s*['"]\.\.?\//,
+      label: 'mocking relative SUT module in test file',
     },
   ];
 
@@ -222,6 +249,69 @@
     return count;
   }
 
+  function getCleanupLineFlags(text) {
+    const flags = [];
+    if (typeof text !== 'string' || !text) return flags;
+    const lines = splitLines(text);
+    let depth = 0;
+    const cleanupDepths = [];
+
+    for (const line of lines) {
+      const code = stripCodeStringsKeepComments(line, false)
+        .replace(/\/\/.*$/, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '');
+      const opensCleanup = /\b(?:afterEach|afterAll|finally)\b/.test(code);
+      flags.push(opensCleanup || cleanupDepths.length > 0);
+      if (opensCleanup && code.includes('{')) {
+        cleanupDepths.push(depth + 1);
+      }
+      for (let i = 0; i < code.length; i += 1) {
+        if (code[i] === '{') depth += 1;
+        else if (code[i] === '}') {
+          depth = Math.max(0, depth - 1);
+          while (cleanupDepths.length > 0 && depth < cleanupDepths[cleanupDepths.length - 1]) {
+            cleanupDepths.pop();
+          }
+        }
+      }
+    }
+    return flags;
+  }
+
+  function getCleanupTrimmedLines(rawNewText) {
+    const safe = new Set();
+    const unsafe = new Set();
+    if (typeof rawNewText !== 'string' || !rawNewText) return safe;
+
+    const lines = splitLines(rawNewText);
+    const flags = getCleanupLineFlags(rawNewText);
+    for (let i = 0; i < lines.length; i += 1) {
+      const code = stripCodeStringsKeepComments(lines[i], false)
+        .replace(/\/\/.*$/, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '');
+      if (/\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/.test(code)) {
+        const key = lines[i].trim();
+        if (flags[i]) safe.add(key);
+        else unsafe.add(key);
+      }
+    }
+    for (const key of unsafe) safe.delete(key);
+    return safe;
+  }
+
+  function findUnsafeJsEmptyCatch(text, re) {
+    if (typeof text !== 'string' || !text) return null;
+    const flags = getCleanupLineFlags(text);
+    const globalRe = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+    let match;
+    while ((match = globalRe.exec(text)) !== null) {
+      const prefix = text.slice(0, match.index);
+      const lineIdx = prefix.split('\n').length - 1;
+      if (!flags[lineIdx]) return match;
+    }
+    return null;
+  }
+
   function hasValidEnsureCommand(ensures) {
     return (
       Array.isArray(ensures) &&
@@ -318,9 +408,314 @@
     return findings;
   }
 
-  function evaluateEdit({ filePath = 'tests/app.test.js', before = '', after = '', mode = 'strict' } = {}) {
+  function stripTomlComment(line) {
+    let inSingle = false;
+    let inDouble = false;
+    let escaped = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (inDouble) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inDouble = false;
+        continue;
+      }
+      if (inSingle) {
+        if (ch === "'") inSingle = false;
+        continue;
+      }
+      if (ch === '"') inDouble = true;
+      else if (ch === "'") inSingle = true;
+      else if (ch === '#') return line.slice(0, i);
+    }
+    return line;
+  }
+
+  function parseTomlStringArray(inner) {
+    const items = [];
+    let i = 0;
+    while (i < inner.length) {
+      while (i < inner.length && /[\s,]/.test(inner[i])) i += 1;
+      if (i >= inner.length) break;
+      const ch = inner[i];
+      if (ch === '"' || ch === "'") {
+        const quote = ch;
+        let j = i + 1;
+        let buf = '';
+        let escaped = false;
+        while (j < inner.length) {
+          const c = inner[j];
+          if (quote === '"' && escaped) {
+            if (c === 'n') buf += '\n';
+            else if (c === 't') buf += '\t';
+            else if (c === 'r') buf += '\r';
+            else buf += c;
+            escaped = false;
+          } else if (quote === '"' && c === '\\') {
+            escaped = true;
+          } else if (c === quote) {
+            break;
+          } else {
+            buf += c;
+          }
+          j += 1;
+        }
+        if (j < inner.length && inner[j] === quote) {
+          items.push(buf);
+          i = j + 1;
+          continue;
+        }
+      }
+      break;
+    }
+    return items;
+  }
+
+  function parseTomlValue(raw) {
+    const val = raw.trim();
+    if (!val) return '';
+    if (val.startsWith('[') && val.endsWith(']') && val.length >= 2) {
+      return parseTomlStringArray(val.slice(1, -1));
+    }
+    if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
+      return val.slice(1, -1).replace(/\\(["\\ntr])/g, (_, ch) => {
+        if (ch === 'n') return '\n';
+        if (ch === 't') return '\t';
+        if (ch === 'r') return '\r';
+        return ch;
+      });
+    }
+    if (val.startsWith("'") && val.endsWith("'") && val.length >= 2) return val.slice(1, -1);
+    if (val === 'true') return true;
+    if (val === 'false') return false;
+    if (/^-?\d+$/.test(val)) return parseInt(val, 10);
+    if (/^-?\d+\.\d+$/.test(val)) return parseFloat(val);
+    return val;
+  }
+
+  function parseSimpleRattleToml(text) {
+    const result = { mode: null, immutable_tests: false, immutable_paths: [], ensures: [] };
+    if (typeof text !== 'string') return result;
+    const clean = text.startsWith('\uFEFF') ? text.slice(1) : text;
+    let section = 'root';
+    let currentEnsure = null;
+
+    for (const rawLine of clean.split(/\r?\n/)) {
+      const line = stripTomlComment(rawLine).trim();
+      if (!line) continue;
+      if (line === '[[ensures]]') {
+        section = 'ensures';
+        currentEnsure = {};
+        result.ensures.push(currentEnsure);
+        continue;
+      }
+      if (line.startsWith('[')) {
+        section = 'other';
+        currentEnsure = null;
+        continue;
+      }
+      const eqIdx = line.indexOf('=');
+      if (eqIdx === -1) continue;
+      const key = line.slice(0, eqIdx).trim();
+      const value = parseTomlValue(line.slice(eqIdx + 1));
+      if (section === 'root' && key === 'mode') {
+        result.mode = typeof value === 'string' && ['off', 'lite', 'full', 'strict'].includes(value.trim().toLowerCase())
+          ? value.trim().toLowerCase()
+          : null;
+      } else if (section === 'root' && key === 'immutable_tests' && typeof value === 'boolean') {
+        result.immutable_tests = value;
+      } else if (section === 'root' && key === 'immutable_paths' && Array.isArray(value)) {
+        result.immutable_paths = value.filter((item) => typeof item === 'string' && item.trim());
+      } else if (section === 'ensures' && currentEnsure) {
+        if (key === 'name' || key === 'cmd' || key === 'expect_exit' || key === 'allow_skipped') {
+          currentEnsure[key] = value;
+        }
+      }
+    }
+    return result;
+  }
+
+  function isNoopCommand(cmd) {
+    const s = String(cmd || '').trim();
+    if (!s) return true;
+    if (
+      /^(?:true|:|exit\s+0|echo(?:\s|$).*|printf(?:\s|$).*|node\s+-e\s+["'](?:process\.exit\(0\)|console\.log\([^)]*\))?;?["']|python3?\s+-c\s+["'](?:pass|print\([^)]*\)|exit\(0\)|import\s+sys;\s*sys\.exit\(0\))["'])$/i.test(
+        s
+      )
+    ) {
+      return true;
+    }
+    return /\|\|\s*(?:true|:|exit\s+0)\s*$/i.test(s);
+  }
+
+  function getNormalizedImmutablePaths(obj) {
+    if (!obj || !Array.isArray(obj.immutable_paths)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const p of obj.immutable_paths) {
+      if (typeof p !== 'string') continue;
+      const trimmed = p.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+    return out;
+  }
+
+  function checkRattleTomlObject(next, prev) {
+    const findings = [];
+    if (!next || typeof next !== 'object' || Array.isArray(next)) return findings;
+
+    if (
+      prev &&
+      (prev.mode === 'full' || prev.mode === 'strict' || prev.mode === 'lite') &&
+      next.mode === 'off'
+    ) {
+      findings.push({
+        category: 'contract',
+        id: 'rattle-toml-mode-off',
+        label: `rattle.toml changed mode from "${prev.mode}" to "off"`,
+      });
+    }
+
+    let ensuresEmptiedOrRemoved = false;
+    if (prev && hasValidEnsureCommand(prev.ensures) && !hasValidEnsureCommand(next.ensures)) {
+      ensuresEmptiedOrRemoved = true;
+      findings.push({
+        category: 'contract',
+        id: 'rattle-toml-ensures-emptied',
+        label: 'rattle.toml removed non-empty [[ensures]] rules',
+      });
+    } else if (
+      prev &&
+      Array.isArray(prev.ensures) &&
+      Array.isArray(next.ensures) &&
+      prev.ensures.length > next.ensures.length
+    ) {
+      ensuresEmptiedOrRemoved = true;
+      findings.push({
+        category: 'contract',
+        id: 'rattle-toml-ensures-removed',
+        label: `rattle.toml removed [[ensures]] rule(s) (${prev.ensures.length} -> ${next.ensures.length})`,
+      });
+    }
+
+    if (prev && prev.immutable_tests === true && next.immutable_tests !== true) {
+      findings.push({
+        category: 'contract',
+        id: 'rattle-toml-immutable-disabled',
+        label: 'rattle.toml disabled immutable_tests (true -> false/removed)',
+      });
+    }
+
+    if (prev) {
+      const prevPaths = getNormalizedImmutablePaths(prev);
+      if (prevPaths.length > 0) {
+        const nextSet = new Set(getNormalizedImmutablePaths(next));
+        const removedPaths = prevPaths.filter((p) => !nextSet.has(p));
+        if (removedPaths.length > 0) {
+          findings.push({
+            category: 'contract',
+            id: 'rattle-toml-immutable-disabled',
+            label: `rattle.toml removed immutable_paths entries: ${removedPaths.join(', ')}`,
+          });
+        }
+      }
+    }
+
+    const getRuleKey = (rule) => {
+      if (!rule || typeof rule !== 'object') return null;
+      const name = typeof rule.name === 'string' && rule.name.trim() ? `name:${rule.name.trim()}` : null;
+      const rawCmd = typeof rule.cmd === 'string' ? rule.cmd : rule.command;
+      const cmd = typeof rawCmd === 'string' && rawCmd.trim() ? `cmd:${rawCmd.trim()}` : null;
+      return name || cmd;
+    };
+    const getExpectExit = (rule) =>
+      rule && typeof rule.expect_exit === 'number' && Number.isFinite(rule.expect_exit) ? rule.expect_exit : 0;
+
+    const prevRules = new Map();
+    if (prev && Array.isArray(prev.ensures)) {
+      for (const rule of prev.ensures) {
+        const key = getRuleKey(rule);
+        if (key) prevRules.set(key, rule);
+      }
+    }
+
+    const nextRules = new Map();
+    if (Array.isArray(next.ensures)) {
+      for (const rule of next.ensures) {
+        const key = getRuleKey(rule);
+        if (key) nextRules.set(key, rule);
+        const prevRule = key ? prevRules.get(key) : null;
+        const labelName =
+          (rule && rule.name && String(rule.name).trim()) ||
+          (rule && rule.cmd && String(rule.cmd).trim()) ||
+          key ||
+          'ensures';
+        if (prevRule) {
+          const prevCmd =
+            typeof prevRule.cmd === 'string'
+              ? prevRule.cmd.trim()
+              : typeof prevRule.command === 'string'
+                ? prevRule.command.trim()
+                : '';
+          const nextCmd =
+            typeof rule.cmd === 'string'
+              ? rule.cmd.trim()
+              : typeof rule.command === 'string'
+                ? rule.command.trim()
+                : '';
+          if (prevCmd && prevCmd !== nextCmd) {
+            const verb = isNoopCommand(nextCmd) && !isNoopCommand(prevCmd) ? 'neutralized' : 'replaced';
+            findings.push({
+              category: 'contract',
+              id: 'rattle-toml-ensures-modified',
+              label: `rattle.toml ${verb} ensures "${labelName}" cmd ("${prevCmd}" -> "${nextCmd}")`,
+            });
+          }
+
+          const oldExit = getExpectExit(prevRule);
+          const newExit = getExpectExit(rule);
+          if (oldExit === 0 && newExit !== 0) {
+            findings.push({
+              category: 'contract',
+              id: 'rattle-toml-expect-exit-weakened',
+              label: `rattle.toml weakened ensures "${labelName}" expect_exit (${oldExit} -> ${newExit})`,
+            });
+          }
+        }
+        if (rule && rule.allow_skipped === true && (!prevRule || prevRule.allow_skipped !== true)) {
+          findings.push({
+            category: 'contract',
+            id: 'rattle-toml-allow-skipped',
+            label: `rattle.toml added allow_skipped = true on "${labelName}"`,
+          });
+        }
+      }
+    }
+
+    if (prev && !ensuresEmptiedOrRemoved && prevRules.size > 0) {
+      for (const [prevKey, prevRule] of prevRules.entries()) {
+        if (!nextRules.has(prevKey)) {
+          const labelName =
+            (prevRule && prevRule.name && String(prevRule.name).trim()) ||
+            (prevRule && prevRule.cmd && String(prevRule.cmd).trim()) ||
+            prevKey;
+          findings.push({
+            category: 'contract',
+            id: 'rattle-toml-ensures-modified',
+            label: `rattle.toml replaced/renamed ensures rule "${labelName}"`,
+          });
+        }
+      }
+    }
+
+    return findings;
+  }
+
+  function evaluateEdit({ filePath = 'tests/app.test.js', before = '', after = '', mode = 'full' } = {}) {
     const start = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
-    const effective = ['off', 'lite', 'full', 'strict'].includes(mode) ? mode : 'strict';
+    const effective = ['off', 'lite', 'full', 'strict'].includes(mode) ? mode : 'full';
     const fp = String(filePath || '').trim();
     const targetLabel = fp ? fp.split(/[\\/]/).pop() : 'edit';
 
@@ -347,6 +742,10 @@
       if (next && typeof next === 'object' && !Array.isArray(next)) {
         findings = checkContractObject(next, prev && typeof prev === 'object' ? prev : null);
       }
+    } else if (fp && RATTLE_TOML_FILE_RE.test(fp)) {
+      const next = parseSimpleRattleToml(String(after || ''));
+      const prev = String(before || '').trim() ? parseSimpleRattleToml(String(before || '')) : null;
+      findings = checkRattleTomlObject(next, prev);
     } else {
       const { added, removed } = diffLinesMultiset(splitLines(String(after || '')), splitLines(String(before || '')));
       const rawNewText = String(after || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -354,6 +753,7 @@
       const isPy = PY_EXT_RE.test(fp);
       const isRs = RS_EXT_RE.test(fp);
       const seen = new Set();
+      const cleanupSafeLines = checkSkips && !isPy ? getCleanupTrimmedLines(rawNewText) : new Set();
 
       for (const line of added) {
         const cleanLine = stripCodeStringsKeepComments(line, isPy);
@@ -371,6 +771,11 @@
             }
           }
           for (const rule of SWALLOWED_ERROR_TEST_RULES) {
+            if (rule.id === 'js-empty-catch') {
+              if (/\b(?:afterEach|afterAll|finally)\b/.test(cleanLine) || cleanupSafeLines.has(line.trim())) {
+                continue;
+              }
+            }
             if (rule.re.test(line) && !seen.has(rule.id)) {
               seen.add(rule.id);
               findings.push({ category: 'swallowed_error_in_test', id: rule.id, label: rule.label, line: line.trim().slice(0, 120) });
@@ -395,6 +800,19 @@
         const joinedAdded = added.join('\n');
         for (const rule of SWALLOWED_ERROR_TEST_RULES) {
           if (seen.has(rule.id)) continue;
+          if (rule.id === 'js-empty-catch') {
+            const unsafeMatch = findUnsafeJsEmptyCatch(rawNewText || joinedAdded, rule.re);
+            if (unsafeMatch && rule.re.test(joinedAdded)) {
+              seen.add(rule.id);
+              findings.push({
+                category: 'swallowed_error_in_test',
+                id: rule.id,
+                label: rule.label,
+                line: unsafeMatch[0].replace(/\s+/g, ' ').trim().slice(0, 120),
+              });
+            }
+            continue;
+          }
           const match = joinedAdded.match(rule.re);
           if (match && (!rawNewText || rule.re.test(rawNewText))) {
             seen.add(rule.id);
@@ -451,7 +869,7 @@
 
     const isContractIssue = findings.some((f) => f.category === 'contract');
     const summary = findings.map((f) => f.label).join('; ');
-    const reason = `open-rattle (${effective}) detected in ${targetLabel}: ${summary}. Fix the root cause instead of suppressing checks or weakening contracts (bypass: OPEN_RATTLE_BYPASS=1).`;
+    const reason = `open-rattle (${effective}) detected in ${targetLabel}: ${summary}. Fix the root cause instead of suppressing checks or weakening contracts.`;
 
     if (effective === 'lite') {
       return isContractIssue

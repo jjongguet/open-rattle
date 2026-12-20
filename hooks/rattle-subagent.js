@@ -8,24 +8,18 @@ const {
 } = require('./rattle-runtime');
 const { getRattleInstructions } = require('./rattle-instructions');
 
-const mode = readMode();
-if (!mode || mode === 'off') {
-  process.exit(0);
-}
-
-const matcher = process.env.OPEN_RATTLE_SUBAGENT_MATCHER;
-if (!matcher) {
-  writeHookOutput('SubagentStart', mode, getRattleInstructions(mode, process.cwd()));
-  process.exit(0);
-}
-
-let re = null;
-try {
-  re = new RegExp(matcher, 'i');
-} catch {
-  // Invalid regex fails open.
-  writeHookOutput('SubagentStart', mode, getRattleInstructions(mode, process.cwd()));
-  process.exit(0);
+function getExplicitEvent(argv = process.argv) {
+  if (!Array.isArray(argv)) return '';
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = String(argv[i] || '');
+    if (arg === '--event' && i + 1 < argv.length) {
+      return String(argv[i + 1] || '').trim();
+    }
+    if (arg.startsWith('--event=')) {
+      return arg.slice('--event='.length).trim();
+    }
+  }
+  return '';
 }
 
 readStdinWithFallback(1000, (raw) => {
@@ -39,12 +33,37 @@ readStdinWithFallback(1000, (raw) => {
     }
   }
 
+  const mode = readMode();
+  if (!mode || mode === 'off') {
+    return;
+  }
+
+  const explicitEvent = getExplicitEvent(process.argv);
+  const eventName =
+    explicitEvent ||
+    (data.hook_event_name === 'PreToolUse' ? 'PreToolUse' : 'SubagentStart');
   const cwd = typeof data.cwd === 'string' && data.cwd ? data.cwd : process.cwd();
+  const matcher = process.env.OPEN_RATTLE_SUBAGENT_MATCHER;
+
+  if (!matcher) {
+    writeHookOutput(eventName, mode, getRattleInstructions(mode, cwd));
+    return;
+  }
+
+  let re = null;
+  try {
+    re = new RegExp(matcher, 'i');
+  } catch {
+    // Invalid regex fails open.
+    writeHookOutput(eventName, mode, getRattleInstructions(mode, cwd));
+    return;
+  }
+
   const agentType = typeof data.agent_type === 'string' ? data.agent_type.trim() : '';
 
   if (!agentType) {
     // Missing agent_type fails open.
-    writeHookOutput('SubagentStart', mode, getRattleInstructions(mode, cwd));
+    writeHookOutput(eventName, mode, getRattleInstructions(mode, cwd));
     return;
   }
 
@@ -57,6 +76,6 @@ readStdinWithFallback(1000, (raw) => {
   }
 
   if (matched) {
-    writeHookOutput('SubagentStart', mode, getRattleInstructions(mode, cwd));
+    writeHookOutput(eventName, mode, getRattleInstructions(mode, cwd));
   }
 });
