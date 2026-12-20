@@ -737,14 +737,14 @@ fn check_gh_pr_merge_admin(argv: &[String]) -> Option<PreToolResult> {
         if arg == "--admin" {
             return Some(PreToolResult::deny(
                 "no_forbidden_command",
-                "[yourrattle] `gh pr merge --admin` is blocked because it bypasses branch protection. Use a normal merge after checks pass.",
+                "[open-rattle] `gh pr merge --admin` is blocked because it bypasses branch protection. Use a normal merge after checks pass.",
             ));
         }
         if let Some(val) = arg.strip_prefix("--admin=") {
             if !FALSY_VALUES.contains(&val.trim().to_ascii_lowercase().as_str()) {
                 return Some(PreToolResult::deny(
                     "no_forbidden_command",
-                    "[yourrattle] `gh pr merge --admin` is blocked because it bypasses branch protection. Use a normal merge after checks pass.",
+                    "[open-rattle] `gh pr merge --admin` is blocked because it bypasses branch protection. Use a normal merge after checks pass.",
                 ));
             }
         }
@@ -865,7 +865,7 @@ fn check_git_force_push_protected(
     if all_or_mirror || targets_protected {
         return Some(PreToolResult::deny(
             "no_forbidden_command",
-            "[yourrattle] Force pushing to a protected branch is blocked. Use a feature branch instead.",
+            "[open-rattle] Force pushing to a protected branch is blocked. Use a feature branch instead.",
         ));
     }
 
@@ -876,7 +876,7 @@ fn check_git_force_push_protected(
                     return Some(PreToolResult::deny(
                         "no_forbidden_command",
                         format!(
-                            "[yourrattle] Force pushing while HEAD is on protected branch `{branch}` is blocked."
+                            "[open-rattle] Force pushing while HEAD is on protected branch `{branch}` is blocked."
                         ),
                     ));
                 }
@@ -974,7 +974,7 @@ fn check_fatal_rm(
         if is_fatal_rm_target(target, effective_cwd, norm_home) {
             return Some(PreToolResult::deny(
                 "no_forbidden_command",
-                format!("[yourrattle] Destructive `rm -r` targeting `{target}` is blocked."),
+                format!("[open-rattle] Destructive `rm -r` targeting `{target}` is blocked."),
             ));
         }
     }
@@ -1080,7 +1080,7 @@ fn check_custom_forbid(argv: &[String], compiled: &[(String, Regex)]) -> Option<
         if re.is_match(&sanitized) {
             return Some(PreToolResult::deny(
                 "custom_forbid",
-                format!("[yourrattle] Command matches forbidden pattern `{pattern}`."),
+                format!("[open-rattle] Command matches forbidden pattern `{pattern}`."),
             ));
         }
     }
@@ -1107,7 +1107,7 @@ fn check_worktree_only(
     Some(PreToolResult::deny(
         "worktree_only",
         format!(
-            "[yourrattle] Direct edits or commits on protected branch `{branch}` in `{}` are blocked. \
+            "[open-rattle] Direct edits or commits on protected branch `{branch}` in `{}` are blocked. \
              Create an isolated worktree: `git worktree add -b feat/<name> .worktrees/<name>`.",
             repo_root.display()
         ),
@@ -1192,7 +1192,7 @@ fn check_protected_paths(
             return Some(PreToolResult::deny(
                 "protected_path",
                 format!(
-                    "[yourrattle] Writing to `{raw_path}` is blocked by protected path rule `{pattern}`."
+                    "[open-rattle] Writing to `{raw_path}` is blocked by protected path rule `{pattern}`."
                 ),
             ));
         }
@@ -1307,7 +1307,9 @@ fn evaluate_shell_command(
             if re.is_match(&joined) {
                 return PreToolResult::deny(
                     "custom_forbid",
-                    format!("[yourrattle] Command pipeline matches forbidden pattern `{pattern}`."),
+                    format!(
+                        "[open-rattle] Command pipeline matches forbidden pattern `{pattern}`."
+                    ),
                 );
             }
         }
@@ -1317,7 +1319,7 @@ fn evaluate_shell_command(
 }
 
 pub fn evaluate_pretool(inp: &PreToolInput, config: &RattleConfig) -> PreToolResult {
-    if std::env::var("YOURRATTLE_BYPASS").ok().as_deref() == Some("1") {
+    if std::env::var("OPEN_RATTLE_BYPASS").ok().as_deref() == Some("1") {
         return PreToolResult::allow("bypass");
     }
     if config.mode == Mode::Off {

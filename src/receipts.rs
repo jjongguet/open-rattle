@@ -212,7 +212,7 @@ pub fn compute_stats(cwd: &Path) -> StatsSummary {
 
 pub fn render_stats_table(summary: &StatsSummary) -> String {
     let mut out = String::new();
-    out.push_str("yourrattle stats\n");
+    out.push_str("open-rattle stats\n");
     out.push_str("────────────────\n");
     out.push_str(&format!(
         "Total evaluations : {}\n\

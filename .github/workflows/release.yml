@@ -18,10 +18,10 @@ jobs:
       matrix:
         include:
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-latest
             archive: tar.gz
           - target: x86_64-apple-darwin
-            os: macos-14
+            os: macos-latest
             archive: tar.gz
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
@@ -61,18 +61,18 @@ jobs:
         if: matrix.archive == 'tar.gz'
         run: |
           mkdir -p dist
-          cp "target/${{ matrix.target }}/release/yourrattle" dist/
-          tar -C dist -czf "dist/yourrattle-${{ matrix.target }}.tar.gz" yourrattle
-          rm dist/yourrattle
+          cp "target/${{ matrix.target }}/release/open-rattle" dist/
+          tar -C dist -czf "dist/open-rattle-${{ matrix.target }}.tar.gz" open-rattle
+          rm dist/open-rattle
 
       - name: Package Windows archive
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/yourrattle.exe" dist/yourrattle.exe
-          Compress-Archive -Path dist/yourrattle.exe -DestinationPath "dist/yourrattle-${{ matrix.target }}.zip"
-          Remove-Item dist/yourrattle.exe
+          Copy-Item "target/${{ matrix.target }}/release/open-rattle.exe" dist/open-rattle.exe
+          Compress-Archive -Path dist/open-rattle.exe -DestinationPath "dist/open-rattle-${{ matrix.target }}.zip"
+          Remove-Item dist/open-rattle.exe
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -94,7 +94,7 @@ jobs:
 
       - name: Generate SHA256SUMS.txt
         working-directory: dist
-        run: sha256sum yourrattle-* > SHA256SUMS.txt
+        run: sha256sum open-rattle-* > SHA256SUMS.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

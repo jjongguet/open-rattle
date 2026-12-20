@@ -1,3 +1,11 @@
+use open_rattle::cli::{AgentKind, HookEvent, Mode, Scope};
+use open_rattle::config::{EnsureRule, RattleConfig};
+use open_rattle::ensures::{evaluate_stop, StopGateInput};
+use open_rattle::hook::handle_hook;
+use open_rattle::installers::{
+    build_doctor_report, install_agent, is_installed, target_path_for, uninstall_agent,
+};
+use open_rattle::requires::{evaluate_pretool, PreToolInput};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Write;
@@ -5,14 +13,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use yourrattle::cli::{AgentKind, HookEvent, Mode, Scope};
-use yourrattle::config::{EnsureRule, RattleConfig};
-use yourrattle::ensures::{evaluate_stop, StopGateInput};
-use yourrattle::hook::handle_hook;
-use yourrattle::installers::{
-    build_doctor_report, install_agent, is_installed, target_path_for, uninstall_agent,
-};
-use yourrattle::requires::{evaluate_pretool, PreToolInput};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -26,7 +26,7 @@ impl TempDir {
             .as_nanos();
         let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "yourrattle-e2e-{label}-{}-{nanos}-{seq}",
+            "open-rattle-e2e-{label}-{}-{nanos}-{seq}",
             std::process::id()
         ));
         fs::create_dir_all(&dir).unwrap();
@@ -45,7 +45,7 @@ impl Drop for TempDir {
 }
 
 fn bin_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_yourrattle"))
+    PathBuf::from(env!("CARGO_BIN_EXE_open-rattle"))
 }
 
 fn run_cli(
@@ -57,9 +57,9 @@ fn run_cli(
     let mut cmd = Command::new(bin_path());
     cmd.current_dir(cwd)
         .args(args)
-        .env("YOURRATTLE_STATE_DIR", state_dir)
-        .env("YOURRATTLE_CONFIG_HOME", state_dir.join("config"))
-        .env_remove("YOURRATTLE_BYPASS")
+        .env("OPEN_RATTLE_STATE_DIR", state_dir)
+        .env("OPEN_RATTLE_CONFIG_HOME", state_dir.join("config"))
+        .env_remove("OPEN_RATTLE_BYPASS")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if stdin_data.is_some() {
@@ -68,7 +68,7 @@ fn run_cli(
         cmd.stdin(Stdio::null());
     }
 
-    let mut child = cmd.spawn().expect("spawn yourrattle");
+    let mut child = cmd.spawn().expect("spawn open-rattle");
     if let Some(data) = stdin_data {
         child
             .stdin
@@ -77,7 +77,7 @@ fn run_cli(
             .write_all(data.as_bytes())
             .expect("write stdin");
     }
-    let out = child.wait_with_output().expect("wait yourrattle");
+    let out = child.wait_with_output().expect("wait open-rattle");
     (
         out.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -324,7 +324,7 @@ fn requires_enforces_worktree_only_and_protected_paths() {
 #[test]
 fn ensures_circuit_breaker_contract_and_promise_detection() {
     let tmp = TempDir::new("ensures");
-    std::env::set_var("YOURRATTLE_STATE_DIR", tmp.path().join("state"));
+    std::env::set_var("OPEN_RATTLE_STATE_DIR", tmp.path().join("state"));
 
     let mut cfg = RattleConfig::default();
     cfg.circuit_breaker.max_consecutive_blocks = 3;
@@ -569,7 +569,7 @@ fn all_nine_agents_install_preserve_siblings_doctor_uninstall() {
             Scope::Project,
             &proj,
             &home,
-            "/usr/local/bin/yourrattle",
+            "/usr/local/bin/open-rattle",
         )
         .unwrap();
         // Idempotent re-install
@@ -578,7 +578,7 @@ fn all_nine_agents_install_preserve_siblings_doctor_uninstall() {
             Scope::Project,
             &proj,
             &home,
-            "/usr/local/bin/yourrattle",
+            "/usr/local/bin/open-rattle",
         )
         .unwrap();
         assert!(
@@ -597,7 +597,7 @@ fn all_nine_agents_install_preserve_siblings_doctor_uninstall() {
     assert_eq!(
         pre_hooks.len(),
         2,
-        "must contain sibling + single yourrattle entry"
+        "must contain sibling + single open-rattle entry"
     );
     assert_eq!(pre_hooks[0]["command"], "echo existing-guard");
 
@@ -639,7 +639,7 @@ fn all_nine_agents_install_preserve_siblings_doctor_uninstall() {
 #[test]
 fn all_nine_agents_hook_protocol_roundtrip_and_fail_open() {
     let tmp = TempDir::new("hook-proto");
-    std::env::set_var("YOURRATTLE_STATE_DIR", tmp.path().join("state"));
+    std::env::set_var("OPEN_RATTLE_STATE_DIR", tmp.path().join("state"));
 
     // Fail-open on malformed / empty stdin
     for &agent in &AgentKind::ALL {
@@ -701,7 +701,7 @@ fn all_nine_agents_hook_protocol_roundtrip_and_fail_open() {
         false,
     );
     assert_eq!(codex.exit_code, 2);
-    assert!(codex.stderr.contains("yourrattle"));
+    assert!(codex.stderr.contains("open-rattle"));
 
     // Cursor deny + stop followup_message
     let cursor = handle_hook(
@@ -849,7 +849,7 @@ fn cli_init_mode_check_stats_and_wrap_e2e() {
 
     let (code, _, stderr) = run_cli(&proj, &state, &["wrap", "--", "rm", "-rf", "/"], None);
     assert_eq!(code, 2);
-    assert!(stderr.contains("yourrattle"));
+    assert!(stderr.contains("open-rattle"));
 
     let (code, out, _) = run_cli(&proj, &state, &["stats", "--json"], None);
     assert_eq!(code, 0);

@@ -1,31 +1,31 @@
 ---
-name: yourrattle
-description: Deterministic requires/ensures contract gate workflow using the yourrattle Rust CLI. Use when configuring rattle.toml, writing .rattle/contract.json, running yourrattle check, or wrapping hookless coding agents.
+name: open-rattle
+description: Deterministic requires/ensures contract gate workflow using the open-rattle Rust CLI. Use when configuring rattle.toml, writing .rattle/contract.json, running open-rattle check, or wrapping hookless coding agents.
 ---
 
-# yourrattle
+# open-rattle
 
-`yourrattle` enforces deterministic `requires` (pre-tool) and `ensures` (post-turn) contracts with a single zero-runtime Rust binary.
+`open-rattle` enforces deterministic `requires` (pre-tool) and `ensures` (post-turn) contracts with a single zero-runtime Rust binary.
 
 ## Quick Workflow
 
 1. **Initialize a project config** (auto-detects Rust, Node.js, Python, Go):
    ```sh
-   yourrattle init --mode standard
+   open-rattle init --mode standard
    ```
 2. **Install hooks** for your coding agent(s):
    ```sh
-   yourrattle install --agent auto --scope project
+   open-rattle install --agent auto --scope project
    ```
    Supported agents: `claude`, `codex`, `agy`, `opencode`, `omo`, `cursor`, `gemini`, `gjc`, `universal`.
 3. **Verify configuration**:
    ```sh
-   yourrattle doctor
-   yourrattle check
+   open-rattle doctor
+   open-rattle check
    ```
 4. **Wrap hookless agents** (DeepSeek CLI, Aider, Windsurf, Cline, etc.):
    ```sh
-   yourrattle wrap -- aider
+   open-rattle wrap -- aider
    ```
 
 ## Contract Rules
@@ -46,8 +46,8 @@ description: Deterministic requires/ensures contract gate workflow using the you
 
 ## Modes & Bypass
 
-- `yourrattle mode lite` — destructive command & protected path guards + `[[ensures]]` only.
-- `yourrattle mode standard` — adds `worktree_only`, dirty worktree guard, and promise-without-action detection.
-- `yourrattle mode strict` — unconditionally enforces `worktree_only` and dirty worktree checks.
-- `yourrattle mode off` — disables all gates temporarily.
-- One-shot emergency bypass: `YOURRATTLE_BYPASS=1`.
+- `open-rattle mode lite` — destructive command & protected path guards + `[[ensures]]` only.
+- `open-rattle mode standard` — adds `worktree_only`, dirty worktree guard, and promise-without-action detection.
+- `open-rattle mode strict` — unconditionally enforces `worktree_only` and dirty worktree checks.
+- `open-rattle mode off` — disables all gates temporarily.
+- One-shot emergency bypass: `OPEN_RATTLE_BYPASS=1`.
