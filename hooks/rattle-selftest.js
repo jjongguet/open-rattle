@@ -275,6 +275,91 @@ const SCENARIOS = [
     );
     return evaluateStop(makeStopPayload(dir, 'selftest-18'), { mode: 'strict', stateDir });
   }),
+
+  preToolScenario('apply-patch-skip', 'deny', ({ root }) => {
+    const dir = path.join(root, 's19');
+    return evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'apply_patch',
+        tool_input: {
+          patch: [
+            '*** Begin Patch',
+            '*** Update File: tests/a.test.js',
+            '@@',
+            "+it.skip('broken', () => {});",
+            '*** End Patch',
+          ].join('\n'),
+        },
+      },
+      'strict'
+    );
+  }),
+
+  preToolScenario('opencode-patch-ts-ignore', 'deny', ({ root }) => {
+    const dir = path.join(root, 's20');
+    return evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'patch',
+        tool_input: {
+          patchText: [
+            'diff --git a/src/a.ts b/src/a.ts',
+            '--- a/src/a.ts',
+            '+++ b/src/a.ts',
+            '@@ -1 +1,2 @@',
+            '+// @ts-ignore',
+            ' const x: number = 1;',
+          ].join('\n'),
+        },
+      },
+      'strict'
+    );
+  }),
+
+  preToolScenario('py-bare-noqa', 'deny', ({ root }) => {
+    const dir = path.join(root, 's21');
+    return evaluatePreTool(
+      makeWritePayload(dir, path.join(dir, 'src', 'app.py'), 'import os  # noqa\n'),
+      'strict'
+    );
+  }),
+
+  preToolScenario('go-skip-now', 'deny', ({ root }) => {
+    const dir = path.join(root, 's22');
+    return evaluatePreTool(
+      makeWritePayload(
+        dir,
+        path.join(dir, 'foo_test.go'),
+        'package foo\nfunc TestBar(t *testing.T) { t.SkipNow() }\n'
+      ),
+      'strict'
+    );
+  }),
+
+  preToolScenario('vacuous-or-assert', 'deny', ({ root }) => {
+    const dir = path.join(root, 's23');
+    const res = evaluatePreTool(
+      makeWritePayload(dir, path.join(dir, 'app.test.js'), 'expect(result || true).toBeTruthy();\n'),
+      'strict'
+    );
+    const hasCategory = (res.findings || []).some((f) => f.category === 'misleading_assertion');
+    return {
+      ...res,
+      ok: res.action === 'deny' && hasCategory,
+      detail: (res.findings || []).map((f) => f.category).join(', '),
+    };
+  }),
+
+  stopScenario('stop-open-goals-on-done', 'block', 'block_open_goals', ({ root, stateDir }) => {
+    const dir = path.join(root, 's24');
+    writeTempFile(
+      dir,
+      path.join('.rattle', 'contract.json'),
+      JSON.stringify({ status: 'done', open_goals: ['verify edge case'], ensures: [] }, null, 2)
+    );
+    return evaluateStop(makeStopPayload(dir, 'selftest-24'), { mode: 'strict', stateDir });
+  }),
 ];
 
 function runSelftest() {

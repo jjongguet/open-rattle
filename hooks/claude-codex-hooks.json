@@ -7,7 +7,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const p=require('path'),r=process.env.CLAUDE_PLUGIN_ROOT||process.env.PLUGIN_ROOT;if(r)require(p.join(r.split(p.win32.sep).join(p.posix.sep),process.argv[1]))\" hooks/rattle-activate.js",
+            "command": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.CLAUDE_PLUGIN_ROOT?process.env.CLAUDE_PLUGIN_ROOT:process.env.PLUGIN_ROOT)/*'*/\" hooks/rattle-activate.js",
+            "statusMessage": "Loading open-rattle mode...",
             "timeout": 15
           }
         ]
@@ -18,7 +19,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const p=require('path'),r=process.env.CLAUDE_PLUGIN_ROOT||process.env.PLUGIN_ROOT;if(r)require(p.join(r.split(p.win32.sep).join(p.posix.sep),process.argv[1]))\" hooks/rattle-subagent.js",
+            "command": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.CLAUDE_PLUGIN_ROOT?process.env.CLAUDE_PLUGIN_ROOT:process.env.PLUGIN_ROOT)/*'*/\" hooks/rattle-subagent.js",
+            "statusMessage": "Loading open-rattle mode...",
             "timeout": 15
           }
         ]
@@ -29,7 +31,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const p=require('path'),r=process.env.CLAUDE_PLUGIN_ROOT||process.env.PLUGIN_ROOT;if(r)require(p.join(r.split(p.win32.sep).join(p.posix.sep),process.argv[1]))\" hooks/rattle-mode-tracker.js",
+            "command": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.CLAUDE_PLUGIN_ROOT?process.env.CLAUDE_PLUGIN_ROOT:process.env.PLUGIN_ROOT)/*'*/\" hooks/rattle-mode-tracker.js",
+            "statusMessage": "Tracking open-rattle mode...",
             "timeout": 15
           }
         ]
@@ -37,11 +40,12 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|apply_patch|patch|write_file|edit_file|replace_file_content|multi_replace_file_content|create_file|patch_file",
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const p=require('path'),r=process.env.CLAUDE_PLUGIN_ROOT||process.env.PLUGIN_ROOT;if(r)require(p.join(r.split(p.win32.sep).join(p.posix.sep),process.argv[1]))\" hooks/rattle-contract-guard.js",
+            "command": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.CLAUDE_PLUGIN_ROOT?process.env.CLAUDE_PLUGIN_ROOT:process.env.PLUGIN_ROOT)/*'*/\" hooks/rattle-contract-guard.js",
+            "statusMessage": "Checking open-rattle contract guard...",
             "timeout": 8
           }
         ]
@@ -52,7 +56,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const p=require('path'),r=process.env.CLAUDE_PLUGIN_ROOT||process.env.PLUGIN_ROOT;if(r)require(p.join(r.split(p.win32.sep).join(p.posix.sep),process.argv[1]))\" hooks/rattle-ensures.js",
+            "command": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.CLAUDE_PLUGIN_ROOT?process.env.CLAUDE_PLUGIN_ROOT:process.env.PLUGIN_ROOT)/*'*/\" hooks/rattle-ensures.js",
+            "statusMessage": "Running open-rattle ensures...",
             "timeout": 25
           }
         ]

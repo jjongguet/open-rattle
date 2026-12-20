@@ -9,18 +9,40 @@ const ROOT = path.resolve(__dirname, '..');
 const BIN = path.join(ROOT, 'bin', 'open-rattle.js');
 const { SCENARIOS, runSelftest, formatSelftestTable } = require(path.join(ROOT, 'hooks', 'rattle-selftest.js'));
 
-test('runSelftest passes all 18 built-in scenarios', () => {
+test('runSelftest passes all 24 built-in scenarios within latency budget', () => {
   const report = runSelftest();
   assert.equal(report.passed, true);
-  assert.equal(report.total, 18);
-  assert.equal(report.okCount, 18);
-  assert.equal(report.results.length, 18);
+  assert.equal(report.total, 24);
+  assert.equal(report.okCount, 24);
+  assert.equal(report.results.length, 24);
+  assert.equal(Number.isInteger(report.duration_ms), true);
+  assert.ok(report.duration_ms >= 0);
+  // Scenario stop-failing-ensures-on-done spawns a node subprocess via shell: true;
+  // measured 25-34ms on macOS, allow extra headroom on Windows cmd.exe and busy CI runners.
+  const budgetMs = process.platform === 'win32' ? 2000 : 500;
+  assert.ok(
+    report.duration_ms < budgetMs,
+    `selftest took ${report.duration_ms}ms (budget < ${budgetMs}ms)`
+  );
+
+  const names = new Set(report.results.map((item) => item.name));
+  for (const expectedNew of [
+    'apply-patch-skip',
+    'opencode-patch-ts-ignore',
+    'py-bare-noqa',
+    'go-skip-now',
+    'vacuous-or-assert',
+    'stop-open-goals-on-done',
+  ]) {
+    assert.ok(names.has(expectedNew), `missing new scenario: ${expectedNew}`);
+  }
+
   for (const item of report.results) {
     assert.equal(item.ok, true, `scenario failed: ${item.name} (${item.actual}, ${item.detail})`);
   }
 });
 
-test('open-rattle selftest --json exits 0 and reports 18/18 passing', () => {
+test('open-rattle selftest --json exits 0 and reports 24/24 passing', () => {
   const res = spawnSync(process.execPath, [BIN, 'selftest', '--json'], {
     cwd: ROOT,
     encoding: 'utf8',
@@ -30,8 +52,8 @@ test('open-rattle selftest --json exits 0 and reports 18/18 passing', () => {
   assert.equal(res.status, 0, res.stderr);
   const report = JSON.parse(res.stdout);
   assert.equal(report.passed, true);
-  assert.equal(report.total, 18);
-  assert.equal(report.okCount, 18);
+  assert.equal(report.total, 24);
+  assert.equal(report.okCount, 24);
 });
 
 test('formatSelftestTable includes every scenario name and summary line', () => {
@@ -40,5 +62,5 @@ test('formatSelftestTable includes every scenario name and summary line', () => 
   for (const scenario of SCENARIOS) {
     assert.ok(table.includes(scenario.name), `missing scenario in table: ${scenario.name}`);
   }
-  assert.match(table, /18 of 18 scenarios behaved as expected/);
+  assert.match(table, /24 of 24 scenarios behaved as expected/);
 });

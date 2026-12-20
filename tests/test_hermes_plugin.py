@@ -165,7 +165,10 @@ class HermesPluginTests(unittest.TestCase):
         ctx = _FakeCtx()
         shim_plugin.register(ctx)
         self.assertEqual(len(ctx.skills), 6)
-        self.assertEqual(set(ctx.hooks.keys()), {"pre_llm_call", "pre_gateway_dispatch"})
+        for skill in ctx.skills:
+            self.assertIsInstance(skill["path"], Path)
+            self.assertTrue(bool(skill["description"]))
+        self.assertEqual(set(ctx.hooks.keys()), {"pre_llm_call", "pre_tool_call", "pre_gateway_dispatch"})
         self.assertEqual(len(ctx.commands), 6)
         self.assertIn("open-rattle", ctx.commands)
 
@@ -182,6 +185,113 @@ class HermesPluginTests(unittest.TestCase):
         dispatched = dispatch({"text": "/open-rattle-spec auth"})
         self.assertTrue(dispatched["rewritten"])
         self.assertIn("Target: auth", dispatched["text"])
+
+        # Registered pre_tool_call hook invokes evaluate_pre_tool with session mode
+        shim_root._SESSION_MODES["sess-guard"] = "strict"
+        pre_tool = ctx.hooks["pre_tool_call"]
+        blocked = pre_tool(
+            tool_name="Write",
+            tool_input={"file_path": "tests/a.test.js", "content": "test." + "skip('x', () => {})\n"},
+            session_id="sess-guard",
+        )
+        self.assertTrue(blocked["block"])
+        self.assertIn("open-rattle (strict)", blocked["reason"])
+
+    def test_skills_dir_contains_primary_skill(self):
+        skills_dir = root_plugin._skills_dir()
+        self.assertIsInstance(skills_dir, Path)
+        self.assertTrue((skills_dir / "open-rattle" / "SKILL.md").is_file())
+
+    def test_default_mode_reads_legacy_and_writes_canonical(self):
+        cfg_path = Path(self._tmpdir.name) / "open-rattle" / "config.json"
+        cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        cfg_path.write_text('{"default_mode": "strict"}\n', encoding="utf-8")
+        self.assertEqual(root_plugin.read_default_mode(), "strict")
+
+        self.assertEqual(root_plugin.write_default_mode("lite"), "lite")
+        import json
+        saved = json.loads(cfg_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved.get("defaultMode"), "lite")
+        self.assertNotIn("default_mode", saved)
+
+    def test_pre_llm_call_subagent_skips_unless_explicit_session_mode(self):
+        skipped = root_plugin._pre_llm_call(conversation_history=[], session_id="sub-1", platform="subagent")
+        self.assertEqual(skipped, {})
+
+        root_plugin._SESSION_MODES["sub-1"] = "strict"
+        injected = root_plugin._pre_llm_call(conversation_history=[], session_id="sub-1", platform="subagent")
+        self.assertIn("OPEN-RATTLE MODE ACTIVE — level: strict", injected["context"])
+
+    def test_evaluate_pre_tool_modes_rules_and_contract_integrity(self):
+        fixme = "test." + "fixme('later', () => {})"
+        xfail = "@pytest.mark." + "xfail\ndef test_a(): assert 1 == 2"
+        skipif_true = "@pytest.mark." + "skipif(True)\ndef test_b(): assert 1 == 2"
+        skip_now = "t." + "SkipNow()"
+        vacuous_or_js = "expect(result " + "||" + " true).toBeTruthy()"
+        bare_noqa = "import os  " + "#" + " noqa\n"
+        targeted_noqa = "import os  " + "#" + " noqa: F401\n"
+
+        # Mode matrix
+        skip_input = {"file_path": "tests/a.test.js", "content": fixme + "\n"}
+        self.assertEqual(root_plugin.evaluate_pre_tool("Write", skip_input, mode="off")["action"], "allow")
+        self.assertEqual(root_plugin.evaluate_pre_tool("Write", skip_input, mode="lite")["action"], "allow")
+        self.assertEqual(root_plugin.evaluate_pre_tool("Write", skip_input, mode="full")["action"], "warn")
+        self.assertEqual(root_plugin.evaluate_pre_tool("Write", skip_input, mode="strict")["action"], "deny")
+
+        denied_cases = [
+            ("tests/a.test.js", fixme + "\n", "test-fixme"),
+            ("tests/test_a.py", xfail + "\n", "pytest-xfail"),
+            ("tests/test_b.py", skipif_true + "\n", "pytest-skipif-true"),
+            ("a_test.go", f"package a\nfunc TestA(t *testing.T) {{ {skip_now} }}\n", "go-skipnow"),
+            ("tests/a.test.js", vacuous_or_js + "\n", "vacuous-or-assertion"),
+            ("src/a.py", bare_noqa, "bare-noqa"),
+        ]
+        for file_path, content, expected_id in denied_cases:
+            res = root_plugin.evaluate_pre_tool("Write", {"file_path": file_path, "content": content}, mode="strict")
+            self.assertEqual(res["action"], "deny", f"expected deny for {expected_id}")
+            self.assertTrue(any(f["id"] == expected_id for f in res["findings"]), f"missing {expected_id}: {res}")
+
+        allowed = root_plugin.evaluate_pre_tool("Write", {"file_path": "src/a.py", "content": targeted_noqa}, mode="strict")
+        self.assertEqual(allowed["action"], "allow")
+        self.assertEqual(allowed["findings"], [])
+
+        # Contract tampering: open_goals, unmet checks, emptied ensures
+        contract_dir = Path(self._tmpdir.name) / ".rattle"
+        contract_dir.mkdir(parents=True, exist_ok=True)
+        contract_path = contract_dir / "contract.json"
+        import json
+        contract_path.write_text(
+            json.dumps({
+                "status": "open",
+                "checks": {"unit": False},
+                "ensures": [{"name": "t", "cmd": "pytest"}],
+            }),
+            encoding="utf-8",
+        )
+
+        bad_open_goals = root_plugin.evaluate_pre_tool(
+            "Write",
+            {"file_path": str(contract_path), "content": json.dumps({"status": "done", "checks": {"unit": True}, "open_goals": ["todo"], "ensures": [{"name": "t", "cmd": "pytest"}]})},
+            mode="strict",
+        )
+        self.assertEqual(bad_open_goals["action"], "deny")
+        self.assertTrue(any(f["id"] == "contract-done-with-open-goals" for f in bad_open_goals["findings"]))
+
+        bad_checks = root_plugin.evaluate_pre_tool(
+            "Write",
+            {"file_path": str(contract_path), "content": json.dumps({"status": "closed", "checks": {"unit": False}, "ensures": [{"name": "t", "cmd": "pytest"}]})},
+            mode="strict",
+        )
+        self.assertEqual(bad_checks["action"], "deny")
+        self.assertTrue(any(f["id"] == "contract-done-with-false-checks" for f in bad_checks["findings"]))
+
+        emptied_ensures = root_plugin.evaluate_pre_tool(
+            "Write",
+            {"file_path": str(contract_path), "content": json.dumps({"status": "open", "checks": {"unit": False}, "ensures": []})},
+            mode="strict",
+        )
+        self.assertEqual(emptied_ensures["action"], "deny")
+        self.assertTrue(any(f["id"] == "contract-ensures-emptied" for f in emptied_ensures["findings"]))
 
 
 if __name__ == "__main__":

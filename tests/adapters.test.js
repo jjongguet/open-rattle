@@ -12,6 +12,10 @@ const ROOT = path.resolve(__dirname, '..');
 const BIN = path.join(ROOT, 'bin', 'open-rattle.js');
 const OPENCODE_PLUGIN_PATH = path.join(ROOT, '.opencode', 'plugins', 'open-rattle.mjs');
 const cursorHooks = require(path.join(ROOT, 'scripts', 'cursor-hooks.js'));
+const { JSON_MANIFESTS, checkManifests } = require(path.join(ROOT, 'scripts', 'check-manifests.js'));
+const { checkDocLinks, slugifyHeading } = require(path.join(ROOT, 'scripts', 'check-doc-links.js'));
+const { AGENT_SPECS, probeAgents } = require(path.join(ROOT, 'scripts', 'probe-agents.js'));
+const { installAgent } = require(path.join(ROOT, 'scripts', 'install-agent.js'));
 const { parseCommandFile, parseSkillFile, parseFrontmatter } = require(
   path.join(ROOT, '.opencode', 'plugins', 'open-rattle-frontmatter.cjs')
 );
@@ -21,7 +25,7 @@ function makeTempDir(prefix = 'open-rattle-adapters-') {
 }
 
 function cleanupTempDir(dir) {
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
 }
 
 function runNode(args, opts = {}) {
@@ -67,10 +71,130 @@ function withEnv(overrides, fn) {
   }
 }
 
-test('checker scripts pass: check-rule-copies, check-versions, check-manifests', () => {
-  for (const script of ['check-rule-copies.js', 'check-versions.js', 'check-manifests.js']) {
+test('checker scripts pass: check-rule-copies, check-versions, check-manifests (25 manifests), check-doc-links', () => {
+  assert.equal(JSON_MANIFESTS.length, 25);
+  assert.deepEqual(checkManifests(), []);
+  for (const script of ['check-rule-copies.js', 'check-versions.js', 'check-manifests.js', 'check-doc-links.js']) {
     const res = runNode([path.join(ROOT, 'scripts', script)]);
     assert.equal(res.status, 0, `${script} failed:\n${res.stdout}\n${res.stderr}`);
+  }
+});
+
+test('check-doc-links.js validates repo markdown links and slugifyHeading handles ASCII, &, Hangul, and duplicates', () => {
+  const report = checkDocLinks(ROOT);
+  assert.deepEqual(report.errors, []);
+  assert.ok(report.fileCount > 0);
+  assert.ok(report.linkCount > 0);
+
+  assert.equal(slugifyHeading('Quick Start Guide'), 'quick-start-guide');
+  assert.equal(slugifyHeading('Plugin & Hook Hosts'), 'plugin--hook-hosts');
+  assert.equal(slugifyHeading('계약 우선 개발 가이드'), '계약-우선-개발-가이드');
+
+  const dir = makeTempDir();
+  try {
+    fs.writeFileSync(
+      path.join(dir, 'README.md'),
+      ['# Notes', '', 'See [first](#notes) and [second](#notes-1).', '', '# Notes', ''].join('\n'),
+      'utf8'
+    );
+    const dupOk = checkDocLinks(dir);
+    assert.deepEqual(dupOk.errors, []);
+
+    fs.writeFileSync(
+      path.join(dir, 'README.md'),
+      ['# Notes', '', 'See [broken](#notes-2).', ''].join('\n'),
+      'utf8'
+    );
+    const dupFail = checkDocLinks(dir);
+    assert.equal(dupFail.errors.length, 1);
+    assert.match(dupFail.errors[0], /missing heading anchor/);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('probe-agents.js returns all 16 agents with exact shape using injected filesystem/env mocks', () => {
+  assert.equal(AGENT_SPECS.length, 16);
+  const homeDir = path.join(os.tmpdir(), 'fake-home');
+  const binDir = path.join(os.tmpdir(), 'fake-bin');
+  const existing = new Set([
+    path.join(homeDir, '.claude'),
+    path.join(binDir, 'cursor'),
+  ]);
+  const agents = probeAgents({
+    env: { QODER_CONFIG_DIR: path.join(homeDir, '.qoder-custom') },
+    homeDir,
+    pathDirs: [binDir],
+    platform: 'linux',
+    existsFn: (p) => existing.has(p),
+  });
+
+  assert.equal(agents.length, 16);
+  const requiredKeys = ['id', 'name', 'installed', 'evidence', 'install_cmd', 'native_install_supported'].sort();
+  for (const agent of agents) {
+    assert.deepEqual(Object.keys(agent).sort(), requiredKeys);
+    assert.equal(typeof agent.installed, 'boolean');
+    assert.equal(Array.isArray(agent.evidence), true);
+    assert.equal(typeof agent.install_cmd, 'string');
+    assert.ok(agent.install_cmd.length > 0);
+    assert.equal(typeof agent.native_install_supported, 'boolean');
+  }
+
+  const byId = new Map(agents.map((a) => [a.id, a]));
+  assert.equal(byId.get('claude').installed, true);
+  assert.equal(byId.get('cursor').installed, true);
+  assert.equal(byId.get('qoder').installed, true);
+  assert.ok(byId.get('qoder').evidence.includes('env:QODER_CONFIG_DIR'));
+  assert.equal(byId.get('goose').installed, false);
+});
+
+test('install-agent.js supports dry-run, write, skip without force, overwrite with force, manual, cursor, and auto', () => {
+  const dir = makeTempDir();
+  try {
+    const dry = installAgent('windsurf', { cwd: dir, dryRun: true });
+    assert.equal(dry.status, 'dry-run');
+    assert.equal(dry.would_overwrite, false);
+    assert.equal(fs.existsSync(dry.target), false);
+
+    const installed = installAgent('windsurf', { cwd: dir });
+    assert.equal(installed.status, 'installed');
+    assert.equal(fs.existsSync(installed.target), true);
+
+    fs.writeFileSync(installed.target, 'custom rule\n', 'utf8');
+    const skipped = installAgent('windsurf', { cwd: dir });
+    assert.equal(skipped.status, 'skipped');
+    assert.equal(fs.readFileSync(installed.target, 'utf8'), 'custom rule\n');
+
+    const forced = installAgent('windsurf', { cwd: dir, force: true });
+    assert.equal(forced.status, 'installed');
+    assert.equal(forced.overwritten, true);
+    assert.notEqual(fs.readFileSync(installed.target, 'utf8'), 'custom rule\n');
+
+    const manual = installAgent('claude', { cwd: dir });
+    assert.equal(manual.status, 'manual');
+    assert.ok(manual.install_cmd.length > 0);
+
+    const cursorDry = installAgent('cursor', { cwd: dir, project: true, dryRun: true });
+    assert.equal(cursorDry.status, 'dry-run');
+    assert.equal(cursorDry.scope, 'project');
+    assert.equal(fs.existsSync(cursorDry.target), false);
+
+    const autoRes = installAgent('auto', {
+      cwd: dir,
+      probeOpts: {
+        env: {},
+        homeDir: dir,
+        pathDirs: [],
+        platform: 'linux',
+        existsFn: (p) => p === path.join(dir, '.cursor') || p === path.join(dir, '.claude'),
+      },
+    });
+    assert.equal(autoRes.mode, 'auto');
+    assert.equal(autoRes.detected.length, 2);
+    assert.equal(autoRes.actions.some((a) => a.id === 'cursor' && a.type === 'hooks'), true);
+    assert.equal(autoRes.actions.some((a) => a.id === 'claude' && a.type === 'plugin'), true);
+  } finally {
+    cleanupTempDir(dir);
   }
 });
 
@@ -146,8 +270,33 @@ test('OpenCode plugin exports only default and works for V2 setup(ctx) and V1 se
         assert.equal(registeredCommands.length, 6);
         assert.equal(typeof sessionHooks.context, 'function');
         assert.equal(typeof sessionHooks.compaction, 'function');
+        assert.equal(typeof sessionHooks.generate, 'function');
+        assert.equal(typeof sessionHooks.idle, 'function');
         assert.equal(typeof toolHooks['tool.execute.before'], 'function');
         assert.ok(logs.some((m) => m.includes('open-rattle active')));
+
+        // generate hook injects ruleset when active and deduplicates
+        const genOut = { system: [{ type: 'text', text: 'BASE' }] };
+        await sessionHooks.generate({ cwd: dir }, genOut);
+        assert.equal(genOut.system.length, 2);
+        assert.match(genOut.system[1].text, /OPEN-RATTLE MODE ACTIVE — level: strict/);
+        await sessionHooks.generate({ cwd: dir }, genOut);
+        assert.equal(genOut.system.length, 2);
+
+        // V2 idle hook stays silent with no contract and logs warning when contract fails
+        const logsBeforeIdle = logs.length;
+        await sessionHooks.idle({ cwd: dir });
+        assert.equal(logs.length, logsBeforeIdle);
+
+        const contractDir = path.join(dir, '.rattle');
+        fs.mkdirSync(contractDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(contractDir, 'contract.json'),
+          JSON.stringify({ status: 'open', checks: { ready: false }, ensures: [] }),
+          'utf8'
+        );
+        await sessionHooks.idle({ cwd: dir });
+        assert.ok(logs.slice(logsBeforeIdle).some((m) => m.includes('open-rattle check FAILED')));
 
         // Trailing part + no false positive on AGENTS.md mention
         const out = { system: [{ type: 'text', text: 'AGENTS.md: use open-rattle rules.' }] };
@@ -204,6 +353,20 @@ test('OpenCode plugin exports only default and works for V2 setup(ctx) and V1 se
         assert.ok(v1Logs.some((e) => e.body.message.includes('lite')));
         const flagFile = path.join(dir, 'xdg-cfg', 'opencode', '.open-rattle-active');
         assert.equal(fs.readFileSync(flagFile, 'utf8').trim(), 'lite');
+
+        // V1 session.idle advisory check: silent when no contract, warns when contract fails
+        const emptyIdleDir = makeTempDir('open-rattle-idle-empty-');
+        try {
+          const v1CountBefore = v1Logs.length;
+          await hooks.event({ event: { type: 'session.idle', properties: { cwd: emptyIdleDir } } });
+          assert.equal(v1Logs.length, v1CountBefore);
+
+          await hooks.event({ event: { type: 'session.idle', properties: { cwd: dir } } });
+          const warnLogs = v1Logs.slice(v1CountBefore);
+          assert.ok(warnLogs.some((e) => e.body.level === 'warn' && e.body.message.includes('open-rattle check FAILED')));
+        } finally {
+          cleanupTempDir(emptyIdleDir);
+        }
       }
     );
   } finally {
@@ -238,6 +401,13 @@ test('cursor-hooks.js installs idempotently, preserves siblings, uninstalls clea
     const countAfterFirst = first.hooks.sessionStart.length;
     assert.ok(countAfterFirst >= 2);
     assert.equal(first.hooks.sessionStart[0].command, 'echo sibling-hook');
+
+    // Relative ./hooks/*.js rewritten cleanly without double quotes or placeholders
+    const installedCmd = first.hooks.sessionStart[1].command;
+    assert.equal(installedCmd.includes('""'), false);
+    assert.equal(installedCmd.includes('./hooks/'), false);
+    assert.equal(installedCmd.includes('OPEN_RATTLE_DIR'), false);
+    assert.match(installedCmd, /^node ".*\/hooks\/rattle-activate\.js"$/);
 
     // Idempotent re-install
     const second = cursorHooks.install('project', dir);
@@ -336,7 +506,7 @@ test('bin/open-rattle.js supports --version, init, check --json, mode, and docto
     assert.equal(readModeAfter.status, 0);
     assert.match(readModeAfter.stdout, /^strict\b/);
 
-    // doctor --json reports version 0.2.0
+    // doctor --json reports version 0.2.0 and detected_agents array
     const doctor = runNode([BIN, 'doctor', '--json'], { cwd: dir, env });
     assert.equal(doctor.status, 0);
     const doctorJson = JSON.parse(doctor.stdout);
@@ -344,6 +514,67 @@ test('bin/open-rattle.js supports --version, init, check --json, mode, and docto
     assert.equal(doctorJson.mode, 'strict');
     assert.equal(doctorJson.guard_enabled, true);
     assert.equal(doctorJson.ensures_enabled, true);
+    assert.equal(Array.isArray(doctorJson.detected_agents), true);
+
+    // check --json includes open_goals array
+    assert.equal(Array.isArray(checkJson.open_goals), true);
+
+    // detect --json returns all 16 agents
+    const detect = runNode([BIN, 'detect', '--json'], { cwd: dir, env });
+    assert.equal(detect.status, 0, detect.stderr);
+    const detectJson = JSON.parse(detect.stdout);
+    assert.equal(detectJson.length, 16);
+
+    // install windsurf --dry-run does not create target file
+    const installDry = runNode([BIN, 'install', 'windsurf', '--dry-run', '--json'], { cwd: dir, env });
+    assert.equal(installDry.status, 0, installDry.stderr);
+    const installDryJson = JSON.parse(installDry.stdout);
+    assert.equal(installDryJson.status, 'dry-run');
+    assert.equal(fs.existsSync(path.join(dir, '.windsurf', 'rules', 'open-rattle.md')), false);
+
+    // contract init --issue TEST-1 writes .rattle/contract.json (with --force over existing)
+    const cInit = runNode([BIN, 'contract', 'init', '--issue', 'TEST-1', '--force'], { cwd: dir, env });
+    assert.equal(cInit.status, 0, cInit.stderr);
+    const cJson = JSON.parse(fs.readFileSync(path.join(dir, '.rattle', 'contract.json'), 'utf8'));
+    assert.equal(cJson.issue, 'TEST-1');
+    assert.equal(cJson.status, 'open');
+    assert.deepEqual(cJson.open_goals, []);
+
+    // audit --json on clean & dirty temp git repo and file path mode
+    const gitDir = path.join(dir, 'git-repo');
+    fs.mkdirSync(gitDir, { recursive: true });
+    const gitRun = (gitArgs) => {
+      const r = spawnSync('git', gitArgs, { cwd: gitDir, encoding: 'utf8', timeout: 10000 });
+      assert.equal(r.status, 0, `git ${gitArgs.join(' ')} failed: ${r.stderr}`);
+      return r;
+    };
+    gitRun(['init']);
+    gitRun(['config', 'user.email', 'test@example.com']);
+    gitRun(['config', 'user.name', 'Test User']);
+    const sampleFile = path.join(gitDir, 'app.test.js');
+    fs.writeFileSync(sampleFile, 'const ok = 1;\n', 'utf8');
+    gitRun(['add', 'app.test.js']);
+    gitRun(['commit', '-m', 'init']);
+
+    const auditClean = runNode([BIN, 'audit', '--json'], { cwd: gitDir, env });
+    assert.equal(auditClean.status, 0, auditClean.stdout);
+    const auditCleanJson = JSON.parse(auditClean.stdout);
+    assert.equal(auditCleanJson.ok, true);
+    assert.equal(auditCleanJson.findings.length, 0);
+
+    const skipToken = '.' + 'skip';
+    fs.writeFileSync(sampleFile, `test${skipToken}('dirty', () => {});\n`, 'utf8');
+    const auditDirty = runNode([BIN, 'audit', '--json'], { cwd: gitDir, env });
+    assert.equal(auditDirty.status, 1);
+    const auditDirtyJson = JSON.parse(auditDirty.stdout);
+    assert.equal(auditDirtyJson.ok, false);
+    assert.ok(auditDirtyJson.findings.some((f) => f.id === 'test-skip'));
+
+    const auditFileMode = runNode([BIN, 'audit', 'app.test.js', '--json'], { cwd: gitDir, env });
+    assert.equal(auditFileMode.status, 1);
+    const auditFileJson = JSON.parse(auditFileMode.stdout);
+    assert.equal(auditFileJson.ok, false);
+    assert.ok(auditFileJson.findings.some((f) => f.id === 'test-skip'));
   } finally {
     cleanupTempDir(dir);
   }

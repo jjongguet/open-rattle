@@ -25,6 +25,14 @@ const {
   filterSkillBodyForMode: coreFilterSkillBodyForMode,
 } = require(path.join(REPO_ROOT, 'hooks/rattle-instructions.js'));
 
+const {
+  evaluatePreTool,
+} = require(path.join(REPO_ROOT, 'hooks/rattle-contract-guard.js'));
+
+const {
+  runContractCheck,
+} = require(path.join(REPO_ROOT, 'hooks/rattle-ensures.js'));
+
 const SECTION_START = '<!-- open-rattle:start -->';
 const SECTION_END = '<!-- open-rattle:end -->';
 const SECTION_RE = /\n*<!-- open-rattle:start -->[\s\S]*?<!-- open-rattle:end -->\n*/g;
@@ -291,6 +299,37 @@ export default function openRattleExtension(pi) {
     });
   }
 
+  pi.registerCommand('open-rattle-check', {
+    description: 'Run open-rattle contract checks (rattle.toml and .rattle/contract.json) without modifying files.',
+    handler: async (_args, ctx) => {
+      const res = runContractCheck(ctx?.cwd || process.cwd());
+      if (!res || !res.hasContract) {
+        notify(ctx, 'open-rattle check: no rattle.toml or .rattle/contract.json found.', 'info');
+        return;
+      }
+      if (res.ok) {
+        notify(ctx, `open-rattle check PASS (${res.passed} passed, ${res.elapsed_ms}ms)`, 'info');
+        return;
+      }
+      const parts = [];
+      if (Array.isArray(res.results)) {
+        const failed = res.results.filter((r) => r && !r.ok);
+        if (failed.length > 0) {
+          parts.push(`failed ensures: ${failed.map((r) => `${r.name || r.cmd}${r.error ? ` (${r.error})` : ''}`).join(', ')}`);
+        }
+      }
+      if (Array.isArray(res.unmet_checks) && res.unmet_checks.length > 0) {
+        parts.push(`unmet checks: ${res.unmet_checks.join(', ')}`);
+      }
+      if (Array.isArray(res.open_goals) && res.open_goals.length > 0) {
+        const goals = res.open_goals.map((g) => (typeof g === 'string' ? g : g?.id || g?.name || JSON.stringify(g)));
+        parts.push(`open goals: ${goals.join(', ')}`);
+      }
+      const summary = parts.length > 0 ? parts.join('; ') : `${res.failed || 0} failed`;
+      notify(ctx, `open-rattle check FAIL (${summary}, ${res.elapsed_ms}ms)`, 'warning');
+    },
+  });
+
   pi.on('input', async (event, ctx) => {
     const text = typeof event?.text === 'string' ? event.text : '';
     if (text && isDeactivationCommand(text) && currentMode !== 'off') {
@@ -315,6 +354,28 @@ export default function openRattleExtension(pi) {
 
   pi.on('session_branch', async (_event, ctx) => {
     syncFromSession(ctx, false);
+  });
+
+  pi.on('session_compact', async (_event, ctx) => {
+    syncFromSession(ctx, false);
+  });
+
+  pi.on('tool_call', async (event, ctx) => {
+    if (currentMode === 'off') return;
+    const res = evaluatePreTool(
+      {
+        tool_name: event?.toolName || event?.name,
+        tool_input: event?.input || event?.args,
+        cwd: ctx?.cwd || process.cwd(),
+      },
+      currentMode
+    );
+    if (res?.action === 'deny') {
+      return { block: true, reason: res.reason };
+    }
+    if (res?.action === 'warn') {
+      notify(ctx, res.reason, 'warning');
+    }
   });
 
   pi.on('agent_start', async (_event, ctx) => {

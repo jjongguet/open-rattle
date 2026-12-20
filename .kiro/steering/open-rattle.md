@@ -19,6 +19,7 @@ For any non-trivial change, state the contract before writing implementation cod
 - `ensures`: postconditions and state transitions (`old -> new`) guaranteed on exit.
 - `invariant`: properties of types, loops, or persistent state that must stay true across edits.
 - Effects & trust boundary: separate pure, checkable logic from I/O, parsing, auth, money, and external state.
+- Caller opacity & termination/bounds: callers must reason from the contract alone (never rely on undocumented body internals), and loops/recursion/retries must name their termination bound or exit condition.
 
 Callers reason from the contract, not by reading the implementation body.
 
@@ -39,3 +40,4 @@ If a check fails, fix the implementation or escalate the open goal honestly.
 - Never add skip, only, ignore, @ts-ignore, or cheating mocks to fake a pass (no `.skip`, `.only`, `xit`, `#[ignore]`, `@pytest.mark.skip`, `@ts-nocheck`, bare `# type: ignore`, bare `eslint-disable`, or mocking out the unit under test).
 - No misleading contracts: avoid vacuous assertions, tautologies, swallowed errors, or checks that can pass while the claimed behavior is broken.
 - Never hide unverified assumptions: list every unverified claim under `Open goals:` and every external dependency under `Axioms:`.
+- Compaction-survival anchor: after context compaction, branch switches, or resuming a session, re-read active `.rattle/contract.json` / `rattle.toml` and re-check open goals before declaring done.

@@ -34,6 +34,10 @@ const {
 } = require(path.join(REPO_ROOT, 'hooks/rattle-contract-guard.js'));
 
 const {
+  runContractCheck,
+} = require(path.join(REPO_ROOT, 'hooks/rattle-ensures.js'));
+
+const {
   parseCommandFile,
   parseSkillFile,
 } = require('./open-rattle-frontmatter.cjs');
@@ -199,6 +203,25 @@ function buildContextPayload(cwd) {
   return instructions ? String(instructions).trim() : '';
 }
 
+function formatContractCheckFailure(res) {
+  const parts = [];
+  if (Array.isArray(res?.unmet_checks) && res.unmet_checks.length > 0) {
+    parts.push(`unmet checks: ${res.unmet_checks.join(', ')}`);
+  }
+  if (Array.isArray(res?.open_goals) && res.open_goals.length > 0) {
+    const goals = res.open_goals.map((g) => (typeof g === 'string' ? g : g?.id || g?.name || JSON.stringify(g)));
+    parts.push(`open goals: ${goals.join(', ')}`);
+  }
+  if (Array.isArray(res?.results)) {
+    const failed = res.results.filter((r) => r && !r.ok);
+    if (failed.length > 0) {
+      parts.push(`failed ensures: ${failed.map((r) => r.name || r.cmd).join(', ')}`);
+    }
+  }
+  const detail = parts.length > 0 ? parts.join('; ') : `${res?.failed || 0} failed`;
+  return `open-rattle check FAILED (${detail})`;
+}
+
 const RATTLE_MARKER = 'OPEN-RATTLE MODE ACTIVE';
 
 function hasRattleInstructions(entries) {
@@ -308,8 +331,28 @@ export default {
         }
       };
 
+      const runIdleCheck = async (input) => {
+        try {
+          const mode = readMode();
+          if (mode === 'off') return;
+          const res = runContractCheck(input?.cwd || process.cwd());
+          if (!res || !res.hasContract || res.ok) return;
+          if (typeof ctx.log === 'function') {
+            ctx.log(formatContractCheckFailure(res));
+          }
+        } catch {
+          // Non-fatal: idle contract checks must not crash OpenCode.
+        }
+      };
+
       await hookFn('context', addRuleset);
       await hookFn('compaction', addRuleset);
+      await hookFn('generate', addRuleset);
+      try {
+        await hookFn('idle', runIdleCheck);
+      } catch {
+        // Host may not support the 'idle' session hook event.
+      }
     }
 
     if (typeof ctx.tool?.hook === 'function') {
@@ -398,8 +441,8 @@ export default {
         const res = evaluatePreTool(
           {
             tool_name: input?.tool,
-            tool_input: output?.args,
-            cwd: process.cwd(),
+            tool_input: output?.args ?? input?.args,
+            cwd: input?.cwd || process.cwd(),
           },
           mode
         );
@@ -416,6 +459,27 @@ export default {
               message: res.reason || 'open-rattle contract guard warning.',
             },
           });
+        }
+      },
+
+      async event({ event } = {}) {
+        if (event?.type !== 'session.idle') return;
+        try {
+          const mode = readMode();
+          if (mode === 'off') return;
+          const res = runContractCheck(event?.properties?.cwd || process.cwd());
+          if (!res || !res.hasContract || res.ok) return;
+          if (client?.app?.log) {
+            await client.app.log({
+              body: {
+                service: 'open-rattle',
+                level: 'warn',
+                message: formatContractCheckFailure(res),
+              },
+            });
+          }
+        } catch {
+          // Non-fatal: idle contract checks must not crash OpenCode.
         }
       },
     };

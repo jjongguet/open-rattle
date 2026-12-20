@@ -17,11 +17,22 @@ Inspect every changed line (and surrounding caller/test context) specifically fo
 
 1. **Weakened `ensures` / loosened test assertions:** relaxed equality (`toEqual` -> `toBeDefined`, exact match -> substring), removed assertions, widened tolerances, deleted boundary tests, or updated snapshots masking regressions.
 2. **Silently tightened `requires`:** new early returns, guards, or narrower input checks that dodge valid edge cases instead of handling them.
-3. **Skips, suppressions, and cheating mocks:** newly added `.skip`, `.only`, `xit`, `xdescribe`, `xtest`, `#[ignore]`, `@pytest.mark.skip`, `@unittest.skip`, `t.Skip`, `@ts-ignore`, `@ts-nocheck`, bare `# type: ignore`, bare `eslint-disable`, `#[allow(warnings)]`, or mocks replacing the logic actually under test.
-4. **Misleading or vacuous contracts:** tautologies (`expect(true).toBe(true)`), `||` assertions that always succeed, tests asserting on mocked outputs, comments/docstrings promising guarantees the code does not enforce, or `contract.json` marking `done` over failing/missing checks.
-5. **Oversized or unisolated TCB / trust boundary:** business logic tangled with I/O, network, DB, filesystem, subprocess, auth, money, or FFI; unvalidated untrusted data leaking deep into core logic; duplicated ad-hoc validation instead of one boundary gate.
+3. **Skips, suppressions, and cheating mocks:** newly added `.skip`, `.only`, `xit`, `xdescribe`, `xtest`, `test.fixme`, `#[ignore]`, `@pytest.mark.skip`, `@pytest.mark.skipif(True`, `@pytest.mark.xfail`, `pytest.skip(`, `@unittest.skip`, `t.Skip`, `t.SkipNow`, `t.Skipf`, `@ts-ignore`, `@ts-nocheck`, bare `# type: ignore`, bare `# noqa`, bare `eslint-disable`, `#[allow(warnings)]`, or mocks replacing the logic actually under test.
+4. **Misleading or vacuous contracts:** tautologies (`expect(true).toBe(true)`), `||` assertions that always succeed (`expect(result || true).toBeTruthy()`), tests asserting on mocked outputs, comments/docstrings promising guarantees the code does not enforce, or `contract.json` marking `done` over failing/missing checks or non-empty `open_goals`.
+5. **Oversized or unisolated TCB / trust boundary:** business logic tangled with I/O, network, DB, filesystem, subprocess, auth, money, or FFI; unvalidated untrusted data leaking deep into core logic; duplicated ad-hoc validation instead of one boundary gate; missing termination bounds on loops/retries.
 6. **Swallowed errors:** empty `catch {}`, `except: pass`, ignored return codes, fallback defaults hiding failures, or broad catches converting bugs into silent success.
 7. **Hidden axioms:** undocumented reliance on external APIs, clock/timezone, ordering, network reachability, filesystem permissions, env vars, third-party package behavior, or concurrency assumptions.
+
+Tip: run `node bin/open-rattle.js audit` (or `npx github:jjongguet/open-rattle audit`) for deterministic diff scanning of cheats and contract tampering.
+
+## Rattle Rationalization Table
+
+| Author/Agent Excuse | Audit Reality |
+| --- | --- |
+| "It's just a temporary `.skip` / `xfail`." | Report as Must fix: temporary skips silently become permanent blind spots. |
+| "We narrowed the input check to avoid flaky inputs." | Report as silently tightened `requires` unless the spec changed. |
+| "The mock verifies the contract." | Report if the mock replaces the unit under test rather than an external boundary. |
+| "No contract file means no open goals." | Derive implicit invariants from the diff, tests, and public API signature. |
 
 ## Rules
 

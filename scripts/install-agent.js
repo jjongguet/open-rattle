@@ -1,0 +1,354 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const cursorHooks = require('./cursor-hooks');
+const { probeAgents } = require('./probe-agents');
+
+const ROOT = path.resolve(__dirname, '..');
+const REPO_URL = 'https://github.com/jjongguet/open-rattle';
+const REPO_SLUG = 'jjongguet/open-rattle';
+
+/**
+ * SSOT mapping for direct, zero-binary rule-file installation targets.
+ * Each entry maps a CLI target name to its source and destination relative paths.
+ */
+const RULE_TARGETS = {
+  'agents-md': { source: 'AGENTS.md', dest: 'AGENTS.md' },
+  'cursor-rules': {
+    source: '.cursor/rules/open-rattle.mdc',
+    dest: '.cursor/rules/open-rattle.mdc',
+  },
+  windsurf: {
+    source: '.windsurf/rules/open-rattle.md',
+    dest: '.windsurf/rules/open-rattle.md',
+  },
+  cline: {
+    source: '.clinerules/open-rattle.md',
+    dest: '.clinerules/open-rattle.md',
+  },
+  'copilot-chat': {
+    source: '.github/copilot-instructions.md',
+    dest: '.github/copilot-instructions.md',
+  },
+  kiro: {
+    source: '.kiro/steering/open-rattle.md',
+    dest: '.kiro/steering/open-rattle.md',
+  },
+  'qoder-rules': {
+    source: '.qoder/rules/open-rattle.md',
+    dest: '.qoder/rules/open-rattle.md',
+  },
+  'antigravity-rules': {
+    source: '.agents/rules/open-rattle.md',
+    dest: '.agents/rules/open-rattle.md',
+  },
+  zed: { source: 'AGENTS.md', dest: 'AGENTS.md' },
+};
+
+/**
+ * Copy-paste install commands for plugin-managed hosts (never mutate private plugin caches).
+ */
+const PLUGIN_COMMANDS = {
+  claude: `/plugin marketplace add ${REPO_SLUG} && /plugin install open-rattle@open-rattle`,
+  codex: `codex plugin marketplace add ${REPO_SLUG} && codex plugin add open-rattle@open-rattle`,
+  opencode: `git clone ${REPO_URL} ~/.local/share/open-rattle && mkdir -p ~/.config/opencode/plugins && cp -r ~/.local/share/open-rattle/.opencode/plugins/* ~/.config/opencode/plugins/`,
+  omo: `git clone ${REPO_URL} ~/.local/share/open-rattle  # register pi-extension/ (OmO 5.0) or .opencode/plugins/`,
+  pi: `git clone ${REPO_URL} ~/.local/share/open-rattle && pi --extension ~/.local/share/open-rattle/pi-extension`,
+  hermes: `hermes plugins install ${REPO_SLUG} --enable`,
+  gemini: `gemini extensions install ${REPO_URL}`,
+  copilot: `copilot plugin install ${REPO_SLUG}`,
+  antigravity: `agy plugin install ${REPO_SLUG}`,
+  goose: `git clone ${REPO_URL} ~/.local/share/open-rattle  # point Goose at plugin.json & skills/`,
+};
+
+const AUTO_RULE_ALIAS = {
+  qoder: 'qoder-rules',
+};
+
+function getAvailableTargets() {
+  return [
+    'auto',
+    'cursor',
+    'cursor-hooks',
+    ...Object.keys(RULE_TARGETS),
+    ...Object.keys(PLUGIN_COMMANDS),
+  ];
+}
+
+function installRuleTarget(agent, spec, opts) {
+  const cwd = opts.cwd || process.cwd();
+  const dryRun = Boolean(opts.dryRun);
+  const force = Boolean(opts.force);
+  const srcPath = path.join(ROOT, spec.source);
+  const destPath = path.resolve(cwd, spec.dest);
+
+  if (!fs.existsSync(srcPath)) {
+    return {
+      status: 'error',
+      agent,
+      error: `SSOT source file missing: ${srcPath}`,
+    };
+  }
+
+  if (path.resolve(srcPath) === destPath) {
+    return {
+      status: 'unchanged',
+      agent,
+      source: srcPath,
+      target: destPath,
+      reason: 'source and destination are the same file',
+    };
+  }
+
+  const exists = fs.existsSync(destPath);
+  if (exists && !force) {
+    return {
+      status: 'skipped',
+      agent,
+      source: srcPath,
+      target: destPath,
+      reason: 'target already exists (use --force to overwrite)',
+    };
+  }
+
+  if (dryRun) {
+    return {
+      status: 'dry-run',
+      agent,
+      source: srcPath,
+      target: destPath,
+      would_overwrite: exists,
+    };
+  }
+
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  fs.copyFileSync(srcPath, destPath);
+  return {
+    status: 'installed',
+    agent,
+    source: srcPath,
+    target: destPath,
+    overwritten: exists,
+  };
+}
+
+function installCursorTarget(agent, opts) {
+  const cwd = opts.cwd || process.cwd();
+  const scope = opts.project ? 'project' : 'user';
+  const dryRun = Boolean(opts.dryRun);
+  const targetPath = cursorHooks.hooksPath(scope, cwd);
+
+  if (dryRun) {
+    return {
+      status: 'dry-run',
+      agent,
+      scope,
+      target: targetPath,
+      would_overwrite: fs.existsSync(targetPath),
+    };
+  }
+
+  const res = cursorHooks.install(scope, cwd);
+  return {
+    status: 'installed',
+    agent,
+    scope,
+    target: res.path,
+  };
+}
+
+function runAutoInspect(opts) {
+  const cwd = opts.cwd || process.cwd();
+  const scope = opts.project ? 'project' : 'user';
+  const agents = probeAgents(opts.probeOpts || {});
+  const detected = agents.filter((agent) => agent.installed);
+
+  const actions = detected.map((agent) => {
+    const ruleId = AUTO_RULE_ALIAS[agent.id] || agent.id;
+    if (Object.prototype.hasOwnProperty.call(RULE_TARGETS, ruleId)) {
+      return {
+        id: agent.id,
+        name: agent.name,
+        type: 'rule',
+        command: `open-rattle install ${ruleId}`,
+        target: path.resolve(cwd, RULE_TARGETS[ruleId].dest),
+        status: 'recommended',
+      };
+    }
+
+    if (agent.id === 'cursor') {
+      const flag = opts.project ? ' --project' : '';
+      return {
+        id: agent.id,
+        name: agent.name,
+        type: 'hooks',
+        command: `open-rattle install cursor${flag}`,
+        target: cursorHooks.hooksPath(scope, cwd),
+        status: 'recommended',
+      };
+    }
+
+    return {
+      id: agent.id,
+      name: agent.name,
+      type: 'plugin',
+      command: PLUGIN_COMMANDS[agent.id] || agent.install_cmd,
+      status: 'manual',
+    };
+  });
+
+  return {
+    mode: 'auto',
+    dry_run: Boolean(opts.dryRun),
+    detected,
+    actions,
+  };
+}
+
+/**
+ * Install open-rattle rules or Cursor hooks safely, or report copy-paste commands
+ * for plugin-managed hosts and auto-detection.
+ *
+ * Contract:
+ * - requires: target string (defaults to 'auto'), optional { cwd, project, dryRun, force, probeOpts }
+ * - ensures: never overwrites existing rule files unless force === true; never mutates disk
+ *   when dryRun === true or target is 'auto' or a plugin-managed host.
+ * - invariant: plugin caches owned by external harnesses are never edited directly.
+ */
+function installAgent(target = 'auto', opts = {}) {
+  const normalized = String(target || 'auto').trim().toLowerCase();
+
+  if (normalized === 'auto') {
+    return runAutoInspect(opts);
+  }
+
+  if (normalized === 'cursor' || normalized === 'cursor-hooks') {
+    return installCursorTarget(normalized, opts);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(RULE_TARGETS, normalized)) {
+    return installRuleTarget(normalized, RULE_TARGETS[normalized], opts);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(PLUGIN_COMMANDS, normalized)) {
+    return {
+      status: 'manual',
+      agent: normalized,
+      install_cmd: PLUGIN_COMMANDS[normalized],
+    };
+  }
+
+  return {
+    status: 'error',
+    agent: normalized,
+    error: `Unknown install target "${target}".`,
+    available: getAvailableTargets(),
+  };
+}
+
+function formatInstallResult(result) {
+  if (result.mode === 'auto') {
+    if (result.detected.length === 0) {
+      return [
+        'No supported AI coding agents detected.',
+        `Available targets: ${getAvailableTargets().join(', ')}`,
+      ].join('\n');
+    }
+
+    const lines = [
+      `Detected ${result.detected.length} agent(s). No files were modified automatically.`,
+      '',
+      'Recommended install commands:',
+    ];
+    for (const action of result.actions) {
+      const targetSuffix = action.target ? ` -> ${action.target}` : '';
+      lines.push(`  [${action.type}] ${action.name} (${action.id})${targetSuffix}`);
+      lines.push(`    ${action.command}`);
+    }
+    return lines.join('\n');
+  }
+
+  switch (result.status) {
+    case 'installed':
+      return `Installed ${result.agent} -> ${result.target}${result.overwritten ? ' (overwritten)' : ''}`;
+    case 'dry-run':
+      return `[dry-run] Would install ${result.agent} -> ${result.target}${result.would_overwrite ? ' (overwrite)' : ''}`;
+    case 'skipped':
+      return `Skipped ${result.agent}: ${result.target} (${result.reason})`;
+    case 'unchanged':
+      return `Unchanged ${result.agent}: ${result.target} (${result.reason})`;
+    case 'manual':
+      return [
+        `${result.agent} is managed via its native plugin/extension flow (no files modified).`,
+        `Run:`,
+        `  ${result.install_cmd}`,
+      ].join('\n');
+    case 'error':
+      return [
+        `Error: ${result.error}`,
+        result.available ? `Available targets: ${result.available.join(', ')}` : null,
+      ]
+        .filter(Boolean)
+        .join('\n');
+    default:
+      return JSON.stringify(result, null, 2);
+  }
+}
+
+function parseCliArgs(args) {
+  let target = 'auto';
+  let targetSet = false;
+  let project = false;
+  let dryRun = false;
+  let force = false;
+  let jsonOut = false;
+
+  for (const arg of args) {
+    if (arg === '--project') {
+      project = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--force') {
+      force = true;
+    } else if (arg === '--json') {
+      jsonOut = true;
+    } else if (!arg.startsWith('-') && !targetSet) {
+      target = arg;
+      targetSet = true;
+    } else {
+      throw new Error(`Unexpected argument "${arg}"`);
+    }
+  }
+
+  return { target, project, dryRun, force, jsonOut };
+}
+
+function main() {
+  const { target, project, dryRun, force, jsonOut } = parseCliArgs(process.argv.slice(2));
+  const result = installAgent(target, { cwd: process.cwd(), project, dryRun, force });
+  if (jsonOut) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else {
+    const stream = result.status === 'error' ? process.stderr : process.stdout;
+    stream.write(`${formatInstallResult(result)}\n`);
+  }
+  process.exit(result.status === 'error' ? 1 : 0);
+}
+
+if (require.main === module) {
+  try {
+    main();
+  } catch (err) {
+    process.stderr.write(`Error: ${err.message}\n`);
+    process.exit(1);
+  }
+}
+
+module.exports = {
+  RULE_TARGETS,
+  PLUGIN_COMMANDS,
+  installAgent,
+  formatInstallResult,
+};

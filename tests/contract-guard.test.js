@@ -9,14 +9,14 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const GUARD_SCRIPT = path.join(ROOT, 'hooks', 'rattle-contract-guard.js');
-const { evaluatePreTool } = require(GUARD_SCRIPT);
+const { evaluatePreTool, evaluateDiffText, auditFileContent } = require(GUARD_SCRIPT);
 
 function makeTempDir(prefix = 'open-rattle-guard-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
 function cleanupTempDir(dir) {
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
 }
 
 function withEnv(overrides, fn) {
@@ -87,6 +87,14 @@ const TS_NOCHECK_TOKEN = '@' + 'ts-nocheck';
 const PY_TYPE_IGNORE = '# type' + ': ignore';
 const RUST_ALLOW_WARN = '#[allow' + '(warnings)]';
 const ESLINT_DISABLE = 'eslint' + '-disable';
+const PY_NOQA = '#' + ' noqa';
+const PY_XFAIL = '@pytest.mark.' + 'xfail';
+const PY_SKIPIF_TRUE = '@pytest.mark.' + 'skipif(True, reason="later")';
+const PY_CALL_SKIP = 'pytest.' + 'skip("later")';
+const GO_SKIP_NOW = 't.' + 'SkipNow()';
+const GO_SKIP_F = 't.' + 'Skipf("later %d", 1)';
+const TEST_FIXME = 'test.' + 'fixme';
+const OR_TRUE = '||' + ' true';
 
 test('flags test_skip and test_only across JS, pytest, Rust, and Go', () => {
   const dir = makeTempDir();
@@ -332,6 +340,221 @@ test('OPEN_RATTLE_BYPASS=1 and OPEN_RATTLE_GUARD=0 bypass evaluation immediately
   } finally {
     cleanupTempDir(dir);
   }
+});
+
+test('supports patch tool and OpenCode V2 patchText (single-file and Begin Patch)', () => {
+  const dir = makeTempDir();
+  try {
+    const singleFile = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'patch',
+        tool_input: {
+          file_path: path.join(dir, 'src', 'a.ts'),
+          patchText: [
+            '--- a/src/a.ts',
+            '+++ b/src/a.ts',
+            '@@ -1 +1,2 @@',
+            `+// ${TS_IGNORE_TOKEN}`,
+            ' const x: number = 1;',
+          ].join('\n'),
+        },
+      },
+      'strict'
+    );
+    assert.equal(singleFile.action, 'deny');
+    assert.ok(singleFile.findings.some((f) => f.id === 'ts-ignore'));
+
+    const multiPatch = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'patch',
+        tool_input: {
+          patchText: [
+            '*** Begin Patch',
+            '*** Update File: tests/a.test.js',
+            '@@',
+            `+it${SKIP_TOKEN}('later', () => {});`,
+            '*** Update File: src/app.ts',
+            '@@',
+            `+// ${TS_IGNORE_TOKEN}`,
+            '*** End Patch',
+          ].join('\n'),
+        },
+      },
+      'strict'
+    );
+    assert.equal(multiPatch.action, 'deny');
+    assert.ok(multiPatch.findings.some((f) => f.id === 'test-skip'));
+    assert.ok(multiPatch.findings.some((f) => f.id === 'ts-ignore'));
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('flags all 8 new skip, vacuous OR, and bare noqa rules while allowing targeted noqa', () => {
+  const dir = makeTempDir();
+  try {
+    const denied = [
+      { file: 'a_test.go', code: `package a\nfunc TestA(t *testing.T) { ${GO_SKIP_NOW} }\n`, id: 'go-skip-now' },
+      { file: 'a_test.go', code: `package a\nfunc TestB(t *testing.T) { ${GO_SKIP_F} }\n`, id: 'go-skip-f' },
+      { file: 'test_a.py', code: `def test_s():\n    ${PY_CALL_SKIP}\n`, id: 'pytest-call-skip' },
+      { file: 'test_a.py', code: `${PY_SKIPIF_TRUE}\ndef test_si():\n    assert 1 == 2\n`, id: 'pytest-skipif-true' },
+      { file: 'test_a.py', code: `${PY_XFAIL}\ndef test_xf():\n    assert 1 == 2\n`, id: 'pytest-xfail' },
+      { file: 'app.test.js', code: `${TEST_FIXME}('later', () => {});\n`, id: 'test-fixme' },
+      { file: 'app.test.js', code: `expect(result ${OR_TRUE}).toBeTruthy();\n`, id: 'vacuous-or-assert' },
+      { file: 'src/a.py', code: `import os  ${PY_NOQA}\n`, id: 'py-bare-noqa' },
+    ];
+
+    for (const c of denied) {
+      const res = evaluatePreTool(makeWrite(dir, path.join(dir, c.file), c.code), 'strict');
+      assert.equal(res.action, 'deny', `expected deny for ${c.id}`);
+      assert.ok(
+        res.findings.some((f) => f.id === c.id),
+        `expected finding id ${c.id}, got ${JSON.stringify(res.findings)}`
+      );
+    }
+
+    const allowed = [
+      { file: 'src/a.py', code: `import os  ${PY_NOQA}: F401\n` },
+      { file: 'src/b.py', code: `x = 1  ${PY_NOQA}: E501,W503\n` },
+    ];
+    for (const c of allowed) {
+      const res = evaluatePreTool(makeWrite(dir, path.join(dir, c.file), c.code), 'strict');
+      assert.equal(res.action, 'allow', `expected allow for ${c.code.trim()}`);
+      assert.equal(res.findings.length, 0);
+    }
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('flags contract-done-with-open-goals for both done and closed status', () => {
+  const dir = makeTempDir();
+  try {
+    const contractPath = path.join(dir, '.rattle', 'contract.json');
+    fs.mkdirSync(path.dirname(contractPath), { recursive: true });
+    for (const status of ['done', 'closed']) {
+      const res = evaluatePreTool(
+        makeWrite(
+          dir,
+          contractPath,
+          JSON.stringify({ status, open_goals: ['verify edge case'], checks: { unit: true }, ensures: [] }, null, 2)
+        ),
+        'strict'
+      );
+      assert.equal(res.action, 'deny', `expected deny for status ${status}`);
+      assert.equal(res.isContractIssue, true);
+      assert.ok(res.findings.some((f) => f.id === 'contract-done-with-open-goals'));
+    }
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('evaluateDiffText handles multi-file diffs, deletions, docs, removed lines, filePath, and partial contracts', () => {
+  const dir = makeTempDir();
+  try {
+    const diff = [
+      'diff --git a/src/removed.ts b/src/removed.ts',
+      'deleted file mode 100644',
+      '--- a/src/removed.ts',
+      '+++ /dev/null',
+      '@@ -1 +0,0 @@',
+      `-// ${TS_IGNORE_TOKEN}`,
+      'diff --git a/docs/guide.md b/docs/guide.md',
+      '--- a/docs/guide.md',
+      '+++ b/docs/guide.md',
+      '@@ -1 +1,2 @@',
+      `+// ${TS_IGNORE_TOKEN}`,
+      `+test${SKIP_TOKEN}('doc example', () => {});`,
+      'diff --git a/src/cleaned.ts b/src/cleaned.ts',
+      '--- a/src/cleaned.ts',
+      '+++ b/src/cleaned.ts',
+      '@@ -1 +1 @@',
+      `-// ${TS_IGNORE_TOKEN}`,
+      '+const value: number = 1;',
+      'diff --git a/tests/app.test.js b/tests/app.test.js',
+      '--- a/tests/app.test.js',
+      '+++ b/tests/app.test.js',
+      '@@ -1 +1,2 @@',
+      `+test${SKIP_TOKEN}('new skip', () => {});`,
+      'diff --git a/src/bad.py b/src/bad.py',
+      '--- a/src/bad.py',
+      '+++ b/src/bad.py',
+      '@@ -1 +1,2 @@',
+      `+import sys  ${PY_NOQA}`,
+      'diff --git a/.rattle/contract.json b/.rattle/contract.json',
+      '--- a/.rattle/contract.json',
+      '+++ b/.rattle/contract.json',
+      '@@ -2 +2 @@',
+      '-  "status": "open",',
+      '+  "status": "done",',
+    ].join('\n');
+
+    const res = evaluateDiffText(diff, 'strict', { cwd: dir });
+    assert.equal(res.action, 'deny');
+    assert.equal(res.filesChecked, 4);
+    assert.equal(res.findings.length, 2);
+
+    const byFile = new Map(res.findings.map((f) => [f.filePath, f.id]));
+    assert.equal(byFile.get('tests/app.test.js'), 'test-skip');
+    assert.equal(byFile.get('src/bad.py'), 'py-bare-noqa');
+    assert.equal(byFile.has('src/removed.ts'), false);
+    assert.equal(byFile.has('docs/guide.md'), false);
+    assert.equal(byFile.has('src/cleaned.ts'), false);
+    assert.equal(byFile.has('.rattle/contract.json'), false);
+
+    // Full new contract.json in diff with open_goals is flagged
+    const contractDiff = [
+      'diff --git a/.rattle/contract.json b/.rattle/contract.json',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ b/.rattle/contract.json',
+      '@@ -0,0 +1,4 @@',
+      '+{',
+      '+  "status": "done",',
+      '+  "open_goals": ["missing proof"]',
+      '+}',
+    ].join('\n');
+    const cRes = evaluateDiffText(contractDiff, 'strict', { cwd: dir });
+    assert.equal(cRes.action, 'deny');
+    assert.equal(cRes.findings[0].filePath, '.rattle/contract.json');
+    assert.equal(cRes.findings[0].id, 'contract-done-with-open-goals');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('auditFileContent audits code, test, doc, and contract JSON files', () => {
+  const codeBad = auditFileContent('src/mod.py', `import os  ${PY_NOQA}\n`, 'strict');
+  assert.equal(codeBad.action, 'deny');
+  assert.equal(codeBad.findings[0].filePath, 'src/mod.py');
+  assert.equal(codeBad.findings[0].id, 'py-bare-noqa');
+
+  const codeGood = auditFileContent('src/mod.py', `import os  ${PY_NOQA}: F401\n`, 'strict');
+  assert.equal(codeGood.action, 'allow');
+  assert.equal(codeGood.findings.length, 0);
+
+  const testBad = auditFileContent('tests/app.test.js', `${TEST_FIXME}('todo', () => {});\n`, 'strict');
+  assert.equal(testBad.action, 'deny');
+  assert.equal(testBad.findings[0].id, 'test-fixme');
+
+  const docIgnored = auditFileContent('README.md', `// ${TS_IGNORE_TOKEN}\ntest${SKIP_TOKEN}('x', () => {});\n`, 'strict');
+  assert.equal(docIgnored.action, 'allow');
+  assert.equal(docIgnored.findings.length, 0);
+
+  const contractBad = auditFileContent(
+    '.rattle/contract.json',
+    JSON.stringify({ status: 'closed', open_goals: ['unverified'] }),
+    'strict'
+  );
+  assert.equal(contractBad.action, 'deny');
+  assert.equal(contractBad.findings[0].id, 'contract-done-with-open-goals');
+
+  const contractBadJson = auditFileContent('.rattle/contract.json', '{partial', 'strict');
+  assert.equal(contractBadJson.action, 'allow');
+  assert.equal(contractBadJson.findings.length, 0);
 });
 
 test('CLI protocol handles Claude deny JSON, Codex stderr exit 2, --exit-on-deny, and malformed stdin', () => {

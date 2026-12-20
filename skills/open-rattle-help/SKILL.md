@@ -33,16 +33,33 @@ Switch: `/open-rattle <lite|full|strict|off>` · Persist default: `/open-rattle 
 
 ## Executable Contracts (opt-in)
 
-- **`.rattle/contract.json`** — per-task contract (`issue`, `status`, `checks`, `ensures`).
+- **`.rattle/contract.json`** — per-task contract (`issue`, `status`, `requires`, `invariants`, `axioms`, `open_goals`, `checks`, `ensures`).
   - `status: "open"` blocks stop and reports unmet `checks`.
-  - `status: "done"` / `"closed"` still re-runs every `ensures` command (self-reports never bypass checks).
+  - `status: "done"` / `"closed"` rejects non-empty `open_goals` and still re-runs every `ensures` command (self-reports never bypass checks).
   - `status: "blocked"` / `"deferred"` exempts immediately when honestly escalated.
 - **`rattle.toml`** — repo-level config (`mode`, `[circuit_breaker]` with `max_consecutive_blocks` and `total_ensures_budget_secs`, and `[[ensures]]` entries with `name`, `cmd`, `expect_exit`, `timeout_secs`).
 
+## CLI Commands
+
+Run via `npx github:jjongguet/open-rattle <cmd>` (or `node bin/open-rattle.js <cmd>` from a clone; `npx @jjongguet/open-rattle <cmd>` once published to npm):
+
+| Command | Purpose |
+| --- | --- |
+| `init [--mode ...]` | Scaffold `rattle.toml` with auto-detected test commands. |
+| `contract init [--issue ID]` | Scaffold `.rattle/contract.json` with `requires`/`invariants`/`axioms`/`open_goals`/`checks`/`ensures`. |
+| `check [--json]` | Run declared `ensures` checks and validate `.rattle/contract.json`. |
+| `audit [--staged\|--diff <ref>\|<paths...>] [--strict] [--json]` | Deterministically scan git diffs or files for cheats and contract tampering. |
+| `detect [--json]` | Auto-detect installed coding agents and print install commands. |
+| `install [agent\|auto] [--project] [--dry-run] [--force]` | Install Cursor hooks or editor rule files, or print plugin one-liners. |
+| `uninstall` | Cleanly remove locally installed `open-rattle` hooks and state. |
+| `mode [lite\|full\|strict\|off]` | Inspect or update active/default mode. |
+| `selftest [--json]` | Run the 24-scenario deterministic anti-cheat proof suite. |
+| `doctor [--json]` | Inspect runtime, config, contracts, hooks, and detected agents. |
+
 ## Deterministic Hooks
 
-- **`PreToolUse` anti-cheating guard** — inspects edits/tool calls for newly introduced test skips (`.skip`, `.only`, `#[ignore]`, `@pytest.mark.skip`, etc.), bare suppressions (`@ts-ignore`, `@ts-nocheck`, bare `# type: ignore`, bare `eslint-disable`), and contract weakening. Warns in `full`; hard-blocks in `strict`.
-- **`Stop` ensures verifier** — checks `.rattle/contract.json` status/checks and re-runs declared `ensures` commands from `.rattle/contract.json` and `rattle.toml` within the circuit-breaker budget before allowing a stop.
+- **`PreToolUse` anti-cheating guard** — inspects edits/tool calls (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `apply_patch`, `patch`) for newly introduced test skips (`.skip`, `.only`, `test.fixme`, `#[ignore]`, `@pytest.mark.skip`, `pytest.skip`, `skipif(True`, `xfail`, `t.Skip`/`t.SkipNow`/`t.Skipf`), bare suppressions (`@ts-ignore`, `@ts-nocheck`, bare `# type: ignore`, bare `# noqa`, bare `eslint-disable`, `#[allow(warnings)]`), vacuous/OR assertions, swallowed test catches, and contract weakening. Warns in `full`; hard-blocks in `strict`.
+- **`Stop` ensures verifier** — checks `.rattle/contract.json` status/checks/`open_goals` and re-runs declared `ensures` commands from `.rattle/contract.json` and `rattle.toml` within the circuit-breaker budget before allowing a stop.
 
 ## Environment Variables
 
@@ -50,8 +67,8 @@ Switch: `/open-rattle <lite|full|strict|off>` · Persist default: `/open-rattle 
 | --- | --- |
 | `OPEN_RATTLE_DEFAULT_MODE` | Default mode when no session override is set (`lite`, `full`, `strict`, `off`). |
 | `OPEN_RATTLE_SUBAGENT_MATCHER` | Pattern controlling which subagent types receive open-rattle hook enforcement. |
-| `OPEN_RATTLE_GUARD` | Enable/disable the `PreToolUse` anti-cheating guard (`1`/`0` or `on`/`off`). |
-| `OPEN_RATTLE_ENSURES` | Enable/disable the `Stop` hook `ensures` verifier (`1`/`0` or `on`/`off`). |
+| `OPEN_RATTLE_GUARD` | Set to `0` to disable the `PreToolUse` anti-cheating guard (enabled by default). |
+| `OPEN_RATTLE_ENSURES` | Set to `0` to disable the `Stop` hook `ensures` verifier (enabled by default). |
 | `OPEN_RATTLE_BYPASS` | Explicit emergency bypass for deterministic hooks (prefer fixing or escalating honestly). |
 | `OPEN_RATTLE_STATE_DIR` | Override directory used to store session mode and circuit-breaker state. |
 

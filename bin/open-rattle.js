@@ -3,7 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const {
   RUNTIME_MODES,
   normalizeMode,
@@ -13,16 +13,15 @@ const {
   writeDefaultMode,
 } = require('../hooks/rattle-config');
 const { findActiveContractFiles } = require('../hooks/rattle-instructions');
-const {
-  loadRattleToml,
-  loadContract,
-  combineEnsures,
-  runEnsuresRules,
-} = require('../hooks/rattle-ensures');
-
+const { loadRattleToml, runContractCheck } = require('../hooks/rattle-ensures');
+const { evaluateDiffText, auditFileContent } = require('../hooks/rattle-contract-guard');
 const { runSelftest, formatSelftestTable } = require('../hooks/rattle-selftest');
+const { probeAgents, formatDetectedAgents } = require('../scripts/probe-agents');
+const { installAgent, formatInstallResult } = require('../scripts/install-agent');
 
 const VERSION = require('../package.json').version;
+const MAX_AUDIT_FILE_BYTES = 5 * 1024 * 1024;
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.cache', '.venv', 'dist', 'build']);
 
 function printHelp() {
   process.stdout.write(
@@ -31,9 +30,14 @@ function printHelp() {
       '',
       'Usage:',
       '  open-rattle init [--mode lite|full|strict] [--force]',
+      '  open-rattle contract init [--issue ID] [--force]',
       '  open-rattle check [--json]',
+      '  open-rattle audit [--staged | --diff <ref> | <paths...>] [--strict] [--json]',
       '  open-rattle mode [lite|full|strict|off]',
       '  open-rattle selftest [--json]',
+      '  open-rattle detect [--json]',
+      '  open-rattle install [agent|auto] [--project] [--dry-run] [--force] [--json]',
+      '  open-rattle uninstall',
       '  open-rattle cursor install|uninstall [--project]',
       '  open-rattle doctor [--json]',
       '  open-rattle --version | -v',
@@ -158,64 +162,360 @@ function cmdInit(args) {
   process.stdout.write(`Created ${target} (mode: ${mode}, ensures: ${ensures.length})\n`);
 }
 
+function cmdContract(args) {
+  const sub = args[0];
+  if (sub !== 'init') {
+    process.stderr.write('Usage: open-rattle contract init [--issue ID] [--force]\n');
+    process.exit(1);
+  }
+
+  let issue = 'TASK-1';
+  let force = false;
+
+  for (let i = 1; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--force') {
+      force = true;
+    } else if (arg === '--issue') {
+      const next = args[i + 1];
+      if (!next || !next.trim()) {
+        process.stderr.write('Error: --issue requires a non-empty identifier\n');
+        process.exit(1);
+      }
+      issue = next.trim();
+      i += 1;
+    } else if (arg.startsWith('--issue=')) {
+      const val = arg.slice('--issue='.length).trim();
+      if (!val) {
+        process.stderr.write('Error: --issue requires a non-empty identifier\n');
+        process.exit(1);
+      }
+      issue = val;
+    } else {
+      process.stderr.write(`Error: unknown option "${arg}"\n`);
+      process.exit(1);
+    }
+  }
+
+  const cwd = process.cwd();
+  const dir = path.join(cwd, '.rattle');
+  const target = path.join(dir, 'contract.json');
+
+  if (fs.existsSync(target) && !force) {
+    process.stderr.write(`Error: ${target} already exists (use --force to overwrite)\n`);
+    process.exit(1);
+  }
+
+  const ensures = detectTestCommands(cwd);
+  const contract = {
+    issue,
+    status: 'open',
+    requires: [],
+    ensures,
+    invariants: [],
+    axioms: [],
+    open_goals: [],
+    checks: {
+      contract_reviewed: false,
+      tests_pass: false,
+    },
+  };
+
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(target, `${JSON.stringify(contract, null, 2)}\n`, 'utf8');
+  process.stdout.write(`Created ${target} (issue: ${issue}, ensures: ${ensures.length})\n`);
+}
+
 function cmdCheck(args) {
   const jsonOut = args.includes('--json');
   const cwd = process.cwd();
-  const tomlInfo = loadRattleToml(cwd);
-  const contractInfo = loadContract(cwd);
-
-  const contract = contractInfo ? contractInfo.contract : null;
-  const status = contract && typeof contract.status === 'string' ? contract.status.trim().toLowerCase() : '';
-  const unmetChecks =
-    status === 'open' && contract && contract.checks && typeof contract.checks === 'object'
-      ? Object.entries(contract.checks)
-          .filter(([, v]) => v !== true)
-          .map(([k]) => k)
-      : [];
-
-  const rules = combineEnsures(tomlInfo ? tomlInfo.config : null, contract);
-  const execRoot = (contractInfo && contractInfo.root) || (tomlInfo && tomlInfo.root) || cwd;
-  const budgetSecs =
-    (tomlInfo && tomlInfo.config && tomlInfo.config.circuit_breaker.total_ensures_budget_secs) || 20;
-
-  const run = rules.length > 0 ? runEnsuresRules(rules, execRoot, budgetSecs) : { ok: true, passed: 0, failed: 0, results: [], elapsedMs: 0 };
-  const ok = run.ok && status !== 'open';
+  const report = runContractCheck(cwd);
+  const openGoals = Array.isArray(report.open_goals) ? report.open_goals : [];
 
   if (jsonOut) {
     process.stdout.write(
       `${JSON.stringify(
         {
-          ok,
-          toml_file: tomlInfo ? tomlInfo.path : null,
-          contract_file: contractInfo ? contractInfo.path : null,
-          contract_status: status || null,
-          unmet_checks: unmetChecks,
-          passed: run.passed,
-          failed: run.failed,
-          elapsed_ms: run.elapsedMs,
-          results: run.results,
+          ok: report.ok,
+          hasContract: report.hasContract,
+          toml_file: report.toml_file,
+          contract_file: report.contract_file,
+          contract_status: report.contract_status,
+          unmet_checks: report.unmet_checks,
+          open_goals: openGoals,
+          passed: report.passed,
+          failed: report.failed,
+          elapsed_ms: report.elapsed_ms,
+          results: report.results,
         },
         null,
         2
       )}\n`
     );
   } else {
-    if (!tomlInfo && !contractInfo) {
+    if (!report.hasContract) {
       process.stdout.write('open-rattle check: no rattle.toml or .rattle/contract.json found.\n');
     }
-    if (status === 'open') {
-      const detail = unmetChecks.length > 0 ? `: unmet checks [${unmetChecks.join(', ')}]` : '';
+    if (report.contract_status === 'open') {
+      const detail =
+        Array.isArray(report.unmet_checks) && report.unmet_checks.length > 0
+          ? `: unmet checks [${report.unmet_checks.join(', ')}]`
+          : '';
       process.stdout.write(`FAIL contract.json status is "open"${detail}\n`);
     }
-    for (const r of run.results) {
+    if (openGoals.length > 0) {
+      for (const goal of openGoals) {
+        const label = typeof goal === 'string' ? goal : JSON.stringify(goal);
+        process.stdout.write(`FAIL open goal: ${label}\n`);
+      }
+    }
+    for (const r of report.results || []) {
       if (r.ok) {
         process.stdout.write(`PASS ${r.name} (${r.cmd})\n`);
       } else {
         process.stdout.write(`FAIL ${r.name} (${r.cmd}): ${r.error}\n`);
       }
     }
+    const extras = [];
+    if (report.contract_status === 'open') {
+      extras.push('contract open');
+    }
+    if (openGoals.length > 0) {
+      extras.push(`${openGoals.length} open goal${openGoals.length === 1 ? '' : 's'}`);
+    }
+    const extraStr = extras.length > 0 ? `, ${extras.join(', ')}` : '';
     process.stdout.write(
-      `Summary: ${ok ? 'PASS' : 'FAIL'} (${run.passed} passed, ${run.failed} failed${status === 'open' ? ', contract open' : ''})\n`
+      `Summary: ${report.ok ? 'PASS' : 'FAIL'} (${report.passed} passed, ${report.failed} failed${extraStr})\n`
+    );
+  }
+
+  process.exit(report.ok ? 0 : 1);
+}
+
+function runGit(args, cwd) {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 10 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+function collectAuditFiles(targetPath, out) {
+  const stat = fs.statSync(targetPath);
+  if (stat.isFile()) {
+    out.push(targetPath);
+    return;
+  }
+  if (!stat.isDirectory()) {
+    return;
+  }
+  const entries = fs.readdirSync(targetPath, { withFileTypes: true });
+  for (const entry of entries) {
+    if (SKIP_DIRS.has(entry.name)) {
+      continue;
+    }
+    const fullPath = path.join(targetPath, entry.name);
+    if (entry.isDirectory()) {
+      collectAuditFiles(fullPath, out);
+    } else if (entry.isFile()) {
+      out.push(fullPath);
+    }
+  }
+}
+
+function cmdAudit(args) {
+  let staged = false;
+  let diffRef = null;
+  let strict = false;
+  let jsonOut = false;
+  let stopFlags = false;
+  const targetPaths = [];
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (!stopFlags && arg === '--') {
+      stopFlags = true;
+    } else if (!stopFlags && arg === '--staged') {
+      staged = true;
+    } else if (!stopFlags && arg === '--strict') {
+      strict = true;
+    } else if (!stopFlags && arg === '--json') {
+      jsonOut = true;
+    } else if (!stopFlags && arg === '--diff') {
+      const next = args[i + 1];
+      if (!next) {
+        process.stderr.write('Error: --diff requires a git ref\n');
+        process.exit(1);
+      }
+      diffRef = next;
+      i += 1;
+    } else if (!stopFlags && arg.startsWith('--diff=')) {
+      const val = arg.slice('--diff='.length);
+      if (!val) {
+        process.stderr.write('Error: --diff requires a git ref\n');
+        process.exit(1);
+      }
+      diffRef = val;
+    } else if (!stopFlags && arg.startsWith('-')) {
+      process.stderr.write(`Error: unknown option "${arg}"\n`);
+      process.exit(1);
+    } else {
+      targetPaths.push(arg);
+    }
+  }
+
+  const modeCount = (staged ? 1 : 0) + (diffRef !== null ? 1 : 0) + (targetPaths.length > 0 ? 1 : 0);
+  if (modeCount > 1) {
+    process.stderr.write('Error: choose only one of --staged, --diff <ref>, or <paths...>\n');
+    process.exit(1);
+  }
+
+  const cwd = process.cwd();
+  const auditMode = 'strict';
+  let source = '';
+  let action = 'allow';
+  let findings = [];
+  let filesChecked = 0;
+  let reason = '';
+
+  if (targetPaths.length > 0) {
+    const files = [];
+    for (const rawPath of targetPaths) {
+      const absPath = path.resolve(cwd, rawPath);
+      if (!fs.existsSync(absPath)) {
+        process.stderr.write(`Error: path not found: ${rawPath}\n`);
+        process.exit(1);
+      }
+      collectAuditFiles(absPath, files);
+    }
+
+    const reasons = [];
+    for (const filePath of files) {
+      const stat = fs.statSync(filePath);
+      if (stat.size > MAX_AUDIT_FILE_BYTES) {
+        continue;
+      }
+      const buf = fs.readFileSync(filePath);
+      if (buf.includes(0)) {
+        continue;
+      }
+      const relPath = path.relative(cwd, filePath) || path.basename(filePath);
+      const res = auditFileContent(relPath, buf.toString('utf8'), auditMode);
+      filesChecked += 1;
+      if (res && Array.isArray(res.findings) && res.findings.length > 0) {
+        findings.push(...res.findings);
+      }
+      if (res && res.action === 'deny') {
+        action = 'deny';
+        if (res.reason) reasons.push(res.reason);
+      } else if (res && res.action === 'warn' && action !== 'deny') {
+        action = 'warn';
+        if (res.reason) reasons.push(res.reason);
+      }
+    }
+    source = targetPaths.join(', ');
+    reason = reasons.join('; ');
+  } else {
+    try {
+      runGit(['rev-parse', '--is-inside-work-tree'], cwd);
+    } catch {
+      process.stderr.write('Error: not inside a git repository (pass explicit <paths...> or run inside a git repo)\n');
+      process.exit(1);
+    }
+
+    let diffText = '';
+    try {
+      if (staged) {
+        source = 'git diff --cached';
+        diffText = runGit(['diff', '--cached'], cwd);
+      } else if (diffRef !== null) {
+        source = `git diff ${diffRef}`;
+        diffText = runGit(['diff', diffRef], cwd);
+      } else {
+        let hasHead = false;
+        try {
+          runGit(['rev-parse', '--verify', 'HEAD'], cwd);
+          hasHead = true;
+        } catch {
+          hasHead = false;
+        }
+        if (hasHead) {
+          source = 'git diff HEAD';
+          diffText = runGit(['diff', 'HEAD'], cwd);
+        } else {
+          source = 'git diff --cached + git diff';
+          const stagedDiff = runGit(['diff', '--cached'], cwd);
+          const unstagedDiff = runGit(['diff'], cwd);
+          const resStaged = evaluateDiffText(stagedDiff, auditMode, { cwd });
+          const resUnstaged = evaluateDiffText(unstagedDiff, auditMode, { cwd });
+          const seenFiles = new Set();
+          for (const d of [stagedDiff, unstagedDiff]) {
+            for (const line of d.split(/\r?\n/)) {
+              const m = line.match(/^diff --git\s+a\/(.+?)\s+b\/(.+)$/);
+              if (m) seenFiles.add(m[2].trim());
+            }
+          }
+          const combinedFindings = [...(resStaged.findings || []), ...(resUnstaged.findings || [])];
+          const combinedAction =
+            resStaged.action === 'deny' || resUnstaged.action === 'deny'
+              ? 'deny'
+              : resStaged.action === 'warn' || resUnstaged.action === 'warn'
+                ? 'warn'
+                : 'allow';
+          const combinedReason = [resStaged.reason, resUnstaged.reason].filter(Boolean).join('\n');
+          diffText = null;
+          action = combinedAction;
+          findings = combinedFindings;
+          filesChecked = seenFiles.size;
+          reason = combinedReason;
+        }
+      }
+    } catch (err) {
+      const msg = err && err.stderr ? String(err.stderr).trim() : (err ? err.message : 'git diff failed');
+      process.stderr.write(`Error: ${msg}\n`);
+      process.exit(1);
+    }
+
+    if (diffText !== null) {
+      const res = evaluateDiffText(diffText, auditMode, { cwd });
+      action = (res && res.action) || 'allow';
+      findings = res && Array.isArray(res.findings) ? res.findings : [];
+      filesChecked = (res && typeof res.filesChecked === 'number') ? res.filesChecked : 0;
+      reason = (res && res.reason) || '';
+    }
+  }
+
+  const ok = strict ? action === 'allow' && findings.length === 0 : action !== 'deny';
+
+  if (jsonOut) {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          ok,
+          mode: strict ? 'strict' : 'default',
+          action,
+          source,
+          files_checked: filesChecked,
+          findings,
+          reason,
+        },
+        null,
+        2
+      )}\n`
+    );
+  } else if (findings.length === 0) {
+    process.stdout.write(
+      `open-rattle audit: PASS (${source}, ${filesChecked} file${filesChecked === 1 ? '' : 's'} checked, 0 findings)\n`
+    );
+  } else {
+    const tag = action.toUpperCase();
+    for (const f of findings) {
+      const loc = f.line ? `${f.filePath}:${f.line}` : f.filePath;
+      process.stdout.write(`${tag} ${loc} [${f.category}/${f.id}] ${f.label}\n`);
+    }
+    process.stdout.write(
+      `Summary: ${ok ? 'PASS' : 'FAIL'} (${source}, ${filesChecked} file${filesChecked === 1 ? '' : 's'} checked, ${findings.length} finding${findings.length === 1 ? '' : 's'})\n`
     );
   }
 
@@ -298,6 +598,62 @@ function cmdSelftest(args) {
   process.exit(report.passed ? 0 : 1);
 }
 
+function cmdDetect(args) {
+  const jsonOut = args.includes('--json');
+  const agents = probeAgents();
+  if (jsonOut) {
+    process.stdout.write(`${JSON.stringify(agents, null, 2)}\n`);
+    return;
+  }
+  process.stdout.write(`${formatDetectedAgents(agents)}\n`);
+}
+
+function cmdInstall(args) {
+  let target = 'auto';
+  let targetSet = false;
+  let project = false;
+  let dryRun = false;
+  let force = false;
+  let jsonOut = false;
+
+  for (const arg of args) {
+    if (arg === '--project') {
+      project = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--force') {
+      force = true;
+    } else if (arg === '--json') {
+      jsonOut = true;
+    } else if (!arg.startsWith('-') && !targetSet) {
+      target = arg;
+      targetSet = true;
+    } else {
+      process.stderr.write(`Error: unexpected option "${arg}"\n`);
+      process.exit(1);
+    }
+  }
+
+  const result = installAgent(target, { cwd: process.cwd(), project, dryRun, force });
+  if (jsonOut) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else {
+    const stream = result.status === 'error' ? process.stderr : process.stdout;
+    stream.write(`${formatInstallResult(result)}\n`);
+  }
+  process.exit(result.status === 'error' ? 1 : 0);
+}
+
+function cmdUninstall(args) {
+  const scriptPath = path.resolve(__dirname, '..', 'scripts', 'uninstall.js');
+  if (!fs.existsSync(scriptPath)) {
+    process.stderr.write(`Error: ${scriptPath} not found.\n`);
+    process.exit(1);
+  }
+  const proc = spawnSync(process.execPath, [scriptPath, ...args], { stdio: 'inherit' });
+  process.exit(typeof proc.status === 'number' ? proc.status : 1);
+}
+
 function cmdCursor(args) {
   const scriptPath = path.resolve(__dirname, '..', 'scripts', 'cursor-hooks.js');
   if (!fs.existsSync(scriptPath)) {
@@ -315,6 +671,9 @@ function cmdDoctor(args) {
   const tomlInfo = loadRattleToml(cwd);
   const effectiveMode =
     (tomlInfo && tomlInfo.config && tomlInfo.config.mode) || getDefaultMode();
+  const detectedAgents = probeAgents()
+    .filter((agent) => agent.installed)
+    .map((agent) => agent.id);
 
   const report = {
     version: VERSION,
@@ -327,6 +686,7 @@ function cmdDoctor(args) {
     contract_file: files.contractPath,
     toml_file: files.tomlPath,
     state_dir: getStateDir(),
+    detected_agents: detectedAgents,
   };
 
   if (jsonOut) {
@@ -346,6 +706,7 @@ function cmdDoctor(args) {
       `contract_file:   ${report.contract_file || 'none'}`,
       `toml_file:       ${report.toml_file || 'none'}`,
       `state_dir:       ${report.state_dir}`,
+      `detected_agents: ${report.detected_agents.length > 0 ? report.detected_agents.join(', ') : 'none'}`,
       '',
     ].join('\n')
   );
@@ -367,14 +728,29 @@ function main() {
     case 'init':
       cmdInit(rest);
       break;
+    case 'contract':
+      cmdContract(rest);
+      break;
     case 'check':
       cmdCheck(rest);
+      break;
+    case 'audit':
+      cmdAudit(rest);
       break;
     case 'mode':
       cmdMode(rest);
       break;
     case 'selftest':
       cmdSelftest(rest);
+      break;
+    case 'detect':
+      cmdDetect(rest);
+      break;
+    case 'install':
+      cmdInstall(rest);
+      break;
+    case 'uninstall':
+      cmdUninstall(rest);
       break;
     case 'cursor':
       cmdCursor(rest);

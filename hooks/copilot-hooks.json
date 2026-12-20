@@ -4,16 +4,16 @@
     "sessionStart": [
       {
         "type": "command",
-        "bash": "node \"$PLUGIN_ROOT/hooks/rattle-activate.js\"",
-        "powershell": "node \"$env:PLUGIN_ROOT\\hooks\\rattle-activate.js\"",
+        "bash": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.PLUGIN_ROOT)/*'*/\" hooks/rattle-activate.js || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e 'if(process.env.PLUGIN_ROOT)require(require(`path`).join(process.env.PLUGIN_ROOT.split(String.fromCharCode(92)).join(`/`),`hooks/rattle-activate.js`))' }",
         "timeoutSec": 15
       }
     ],
     "userPromptSubmitted": [
       {
         "type": "command",
-        "bash": "node \"$PLUGIN_ROOT/hooks/rattle-mode-tracker.js\"",
-        "powershell": "node \"$env:PLUGIN_ROOT\\hooks\\rattle-mode-tracker.js\"",
+        "bash": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.PLUGIN_ROOT)/*'*/\" hooks/rattle-mode-tracker.js || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e 'if(process.env.PLUGIN_ROOT)require(require(`path`).join(process.env.PLUGIN_ROOT.split(String.fromCharCode(92)).join(`/`),`hooks/rattle-mode-tracker.js`))' }",
         "timeoutSec": 15
       }
     ]

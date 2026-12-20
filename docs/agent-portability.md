@@ -1,58 +1,63 @@
 # Agent Portability Matrix
 
-`open-rattle` (`0.2.0` — current `main` source / next release line) follows a single-source-of-truth (SSOT) adapter design: contract rules, the 5 pillars, modes, and anti-cheating invariants live once in [`AGENTS.md`](../AGENTS.md) and [`skills/`](../skills/open-rattle/SKILL.md), and every host artifact below is a thin manifest, rule copy, or bridge over that shared core.
+`open-rattle` (`0.2.0` — current `main` source, not yet tagged or published to npm as `v0.2.0`) follows a single-source-of-truth (SSOT) adapter design: contract rules, the 5 pillars, modes, and anti-cheating invariants live once in [`AGENTS.md`](../AGENTS.md) and [`skills/`](../skills/open-rattle/SKILL.md), and every host artifact below is a thin manifest, rule copy, or bridge over that shared core.
 
-See [INSTALL.md](../INSTALL.md) for step-by-step setup and uninstall instructions, and [README.md](../README.md) for the overview.
+See [INSTALL.md](../INSTALL.md) for step-by-step setup and uninstall instructions, [README.md](../README.md) for the overview, and [threat-model.md](./threat-model.md) for honest enforcement boundaries.
 
-## Adapter Matrix (25+ Agents)
+## Honest Capability Matrix (25+ Agents)
 
-| Host / Ecosystem | Repo Files | Capabilities & Notes |
-| --- | --- | --- |
-| **Claude Code** | `.claude-plugin/`, `hooks/claude-codex-hooks.json`, `hooks/rattle-statusline.{sh,ps1}`, `commands/`, `skills/`, `CLAUDE.md` | Full plugin: session/subagent injection, `PreToolUse` anti-cheating guard (`warn` in `full`, `block` in `strict`), `Stop` deterministic `ensures` verifier, optional `[RATTLE:*]` statusline badge, all 6 slash commands. |
-| **CodeBuddy** | `.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, `AGENTS.md` | Claude-compatible plugin, hooks, commands, and skills. |
-| **OpenAI Codex (CLI & Desktop)** | `.codex-plugin/`, `.agents/plugins/`, `hooks/claude-codex-hooks.json`, `skills/`, `AGENTS.md` | Plugin + marketplace manifest, lifecycle hooks, skills, and root instructions. |
-| **OpenCode (V2 & V1)** | `.opencode/`, `commands/`, `skills/`, `AGENTS.md` | V2 & V1 plugin/bridge (`@jjongguet/open-rattle`) with session guidance, guard/`ensures` hooks, commands, and skills. |
-| **Oh-My-OpenCode (OmO)** | `pi-extension/`, `.opencode/plugins/`, `skills/`, `AGENTS.md` | OmO 5.0 loads `pi-extension/`; OpenCode edition / `oh-my-opencode-slim` loads `.opencode/plugins/`. |
-| **Hermes Agent** | `plugin.yaml`, `__init__.py`, `.hermes-plugin/`, `skills/`, `AGENTS.md` | Root Python plugin entry point plus `.hermes-plugin/` mirror exposing hooks, commands, and skills. |
-| **GitHub Copilot CLI** | `.github/plugin/`, `hooks/copilot-hooks.json`, `commands/`, `skills/` | Plugin manifest, Copilot lifecycle hooks, slash commands, and skills. |
-| **Cursor (Marketplace, hooks & rule-only)** | `.cursor-plugin/`, `.cursor/rules/open-rattle.mdc`, `hooks/cursor-hooks.json`, `scripts/cursor-hooks.js` | Cursor Marketplace manifest, zero-binary `.mdc` rule, or lifecycle hooks via `scripts/cursor-hooks.js` (`cursor install\|uninstall`). |
-| **Antigravity CLI (`agy`) & Antigravity IDE** | `.antigravity-plugin/`, `.agents/rules/open-rattle.md`, `skills/`, `AGENTS.md` | Native Antigravity plugin manifest, workspace rule file, and portable skills. |
-| **Muse Code** | `.muse-plugin/`, `AGENTS.md` | Native Muse Code plugin manifest plus root instructions. |
-| **Pi agent harness** | `pi-extension/`, `skills/`, `AGENTS.md` | Native extension adapter with mode switching, commands, and lifecycle hooks. |
-| **Oh My Pi (`omp`)** | `pi-extension/`, `skills/`, `AGENTS.md` | Reuses the Pi extension adapter plus skills and `AGENTS.md`. |
-| **Kimi Code** | `.kimi-plugin/`, `commands/`, `skills/`, `AGENTS.md` | Plugin manifest exposing commands and skills. |
-| **Kilo Code** | `.opencode/`, `skills/`, `AGENTS.md` | Instruction & OpenCode-compatible skill layout. |
-| **Gemini CLI** | `gemini-extension.json`, `GEMINI.md`, `commands/`, `skills/`, `AGENTS.md` | Native extension manifest, Gemini context file, commands, and skills (no `hooks/hooks.json` — see note below). |
-| **Qwen Code** | `gemini-extension.json`, `GEMINI.md`, `skills/`, `AGENTS.md` | Gemini-compatible extension/instructions and skills. |
-| **Qoder (plugin + rule-only)** | `.qoder-plugin/`, `hooks/qoder-hooks.json`, `.qoder/rules/open-rattle.md`, `commands/`, `skills/` | Full plugin with Qoder lifecycle hooks, or zero-binary rule-only mode via `.qoder/rules/open-rattle.md`. |
-| **Devin CLI** | `.devin-plugin/`, `commands/`, `skills/`, `AGENTS.md` | Native plugin manifest, commands, and skills. |
-| **OpenClaw** | `.openclaw/skills/`, `AGENTS.md` | Pre-packaged OpenClaw skills directory plus root instructions. |
-| **Grok Build** | `.grok-plugin/`, `commands/`, `skills/`, `AGENTS.md` | Plugin manifest with commands and skills. |
-| **Goose** | `plugin.json`, `skills/`, `AGENTS.md` | Root plugin manifest, skills, and instruction file. |
-| **Skills CLI (`npx skills add`)** | `skills/`, `commands/` | Universal portable skill distribution across Skills-CLI-compatible agents. |
-| **Windsurf** | `.windsurf/rules/open-rattle.md` | Zero-binary Cascade rule file. |
-| **Cline (extension & CLI)** | `.clinerules/open-rattle.md` | Zero-binary rule file shared by extension and CLI. |
-| **GitHub Copilot Chat** | `.github/copilot-instructions.md` | Zero-binary repo-wide instruction file. |
-| **Kiro** | `.kiro/steering/open-rattle.md` | Zero-binary Kiro steering document. |
-| **Zed** | `AGENTS.md` | Root instruction file. |
-| **CodeWhale** | `AGENTS.md`, `skills/` | Root instruction file (plus optional skills). |
-| **VS Code + Codex extension** | `AGENTS.md`, `skills/` | Root instruction file (plus optional skills). |
-| **JetBrains Junie** | `AGENTS.md` | Root instruction file. |
-| **Amp** | `AGENTS.md` | Root instruction file. |
-| **Jules** | `AGENTS.md` | Root instruction file. |
-| **Factory Droid** | `AGENTS.md` | Root instruction file. |
-| **Command Code** | `AGENTS.md` | Root instruction file. |
-| **Freebuff CLI** | `AGENTS.md` | Root instruction file. |
-| **DeepSeek Harness (`dsh`)** | `AGENTS.md`, `skills/` | Root instruction file (plus optional skills). |
+Capabilities are split explicitly so you know what is enforced automatically by the host runtime versus what runs via `open-rattle audit` / `open-rattle check` (CI or CLI).
 
-### Shared Verification & Utility Files
+| Host / Ecosystem | Layer 1 (Rules/Skills/Commands) | PreToolUse / Tool Guard | Stop / Idle Ensures | CLI Audit (`open-rattle audit`) | Notes |
+| --- | :---: | :---: | :---: | :---: | --- |
+| **Claude Code** | ✅ | ✅ | ✅ | ✅ | Full plugin: `.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, `CLAUDE.md`, optional `[RATTLE:*]` statusline badge (`hooks/rattle-statusline.{sh,ps1}`). |
+| **OpenAI Codex (CLI & Desktop)** | ✅ | ✅ (`Write`/`Edit`/`apply_patch`) | ✅ | ✅ | `.codex-plugin/`, `.agents/plugins/`, `hooks/claude-codex-hooks.json`, `skills/`, `AGENTS.md`. |
+| **OpenCode (V2 & V1)** | ✅ (`context`/`compaction`/`generate`) | ✅ (`tool.execute.before`: `patch`/`patchText`) | ✅ advisory (non-blocking log) | ✅ | `.opencode/`, `commands/`, `skills/`, `AGENTS.md`. `session.idle` logs advisory contract status without blocking host exit. |
+| **Oh-My-OpenCode (OmO 5.0) / Pi / `omp`** | ✅ (`session_compact` safe) | ✅ (`tool_call`: `block` in `strict`, `warn` in `full`) | — (`/open-rattle-check` manual command) | ✅ | Reuses `pi-extension/` (+ `skills/`, `AGENTS.md`). OpenCode-based OmO editions / `oh-my-opencode-slim` load `.opencode/plugins/` instead. |
+| **Hermes Agent** | ✅ (`Path` skill registration, `defaultMode` interop) | ✅ (`pre_tool_call`, pure Python stdlib) | — (CLI `open-rattle check`) | ✅ | Root `plugin.yaml` + `__init__.py` and `.hermes-plugin/` mirror; guard runs with zero Node.js dependency. |
+| **Cursor** | ✅ | — (rule guidance only) | ✅ (`./hooks/rattle-ensures.js` on `stop`) | ✅ | `.cursor-plugin/` marketplace manifest (relative `./hooks/*.js` paths), `.cursor/rules/open-rattle.mdc`, `hooks/cursor-hooks.json`, `scripts/cursor-hooks.js`. |
+| **GitHub Copilot CLI** | ✅ | — | — | ✅ | `.github/plugin/`, `hooks/copilot-hooks.json` (session/prompt injection), `commands/`, `skills/`. |
+| **Qoder** | ✅ | Subagent injection hook | — | ✅ | `.qoder-plugin/`, `hooks/qoder-hooks.json` (`UserPromptSubmit` + `task`/`Task` subagent injection), `.qoder/rules/open-rattle.md`, `commands/`, `skills/`. |
+| **CodeBuddy** | ✅ | — | — | ✅ | Mirrors Claude-compatible files (`.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, `AGENTS.md`); hook enforcement depends on host runtime compatibility. |
+| **Antigravity CLI (`agy`) & Antigravity IDE** | ✅ | — | — | ✅ | `.antigravity-plugin/`, `.agents/rules/open-rattle.md`, `skills/`, `AGENTS.md`. |
+| **Muse Code** | ✅ | — | — | ✅ | `.muse-plugin/plugin.json`, `.muse-plugin/marketplace.json`, `AGENTS.md`. |
+| **Kimi Code** | ✅ | — | — | ✅ | `.kimi-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |
+| **Kilo Code** | ✅ | — | — | ✅ | `.opencode/`, `skills/`, `AGENTS.md`. |
+| **Gemini CLI** | ✅ | — | — | ✅ | `gemini-extension.json`, `GEMINI.md`, `commands/`, `skills/`, `AGENTS.md` (no `hooks/hooks.json` — see note below). |
+| **Qwen Code** | ✅ | — | — | ✅ | `gemini-extension.json`, `GEMINI.md`, `skills/`, `AGENTS.md`. |
+| **Devin CLI** | ✅ | — | — | ✅ | `.devin-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |
+| **OpenClaw** | ✅ | — | — | ✅ | `.openclaw/skills/`, `AGENTS.md`. |
+| **Grok Build** | ✅ | — | — | ✅ | `.grok-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |
+| **Goose** | ✅ | — | — | ✅ | Root `plugin.json`, `skills/`, `AGENTS.md`. |
+| **Skills CLI (`npx skills add`)** | ✅ | — | — | ✅ | Universal portable `skills/` and `commands/` pack. |
+| **Windsurf** | ✅ | — | — | ✅ | `.windsurf/rules/open-rattle.md` (zero-binary Cascade rule). |
+| **Cline (extension & CLI)** | ✅ | — | — | ✅ | `.clinerules/open-rattle.md`. |
+| **GitHub Copilot Chat** | ✅ | — | — | ✅ | `.github/copilot-instructions.md`. |
+| **Kiro** | ✅ | — | — | ✅ | `.kiro/steering/open-rattle.md`. |
+| **Zed** | ✅ | — | — | ✅ | Root `AGENTS.md`. |
+| **CodeWhale** | ✅ | — | — | ✅ | Root `AGENTS.md` (+ optional `skills/`). |
+| **VS Code + Codex extension** | ✅ | — | — | ✅ | Root `AGENTS.md` (+ optional `skills/`). |
+| **JetBrains Junie** | ✅ | — | — | ✅ | Root `AGENTS.md`. |
+| **Amp** | ✅ | — | — | ✅ | Root `AGENTS.md`. |
+| **Jules** | ✅ | — | — | ✅ | Root `AGENTS.md`. |
+| **Factory Droid** | ✅ | — | — | ✅ | Root `AGENTS.md`. |
+| **Command Code** | ✅ | — | — | ✅ | Root `AGENTS.md`. |
+| **Freebuff CLI** | ✅ | — | — | ✅ | Root `AGENTS.md`. |
+| **DeepSeek Harness (`dsh`)** | ✅ | — | — | ✅ | Root `AGENTS.md` (+ optional `skills/`). |
+
+*(Legend: `✅` implemented and supported · `—` not implemented in that host runtime; run `open-rattle audit` and `open-rattle check` locally or in CI instead.)*
+
+### Shared Verification, Docs & Utility Files
 
 | Path | Role |
 | --- | --- |
-| `hooks/rattle-selftest.js` | Deterministic 18-scenario self-test harness verifying anti-cheat guards, `Stop` re-execution, and honest escalation (`open-rattle selftest`). |
+| `hooks/rattle-selftest.js` | Deterministic **24-scenario** self-test harness verifying anti-cheat guards (including `apply_patch`, OpenCode `patch`, `# noqa`, `t.SkipNow`, vacuous `or` assert), `Stop` re-execution (`open_goals` on `"done"`), and honest escalation (`open-rattle selftest`). |
 | `hooks/rattle-statusline.sh` / `hooks/rattle-statusline.ps1` | Cross-platform Claude Code statusline badge helpers printing `[RATTLE:<MODE>]`. |
 | `scripts/cursor-hooks.js` | Safe merge installer/uninstaller for `~/.cursor/hooks.json` and `.cursor/hooks.json`. |
+| `scripts/check-doc-links.js` | Validates relative file links and `#anchor` heading references across markdown docs (`npm run check:docs`). |
 | `scripts/uninstall.js` | Safe cleanup helper for locally registered `open-rattle` hooks and state. |
+| `after-install.md` | Post-install quickstart note surfaced by plugin hosts after setup. |
+| `.muse-plugin/marketplace.json` | Muse Code marketplace discovery manifest alongside `.muse-plugin/plugin.json`. |
 
 ## Synced Rule Copies (7)
 
@@ -77,8 +82,9 @@ Maintainers never hand-edit duplicate rules, mirrors, or version numbers. The re
 | Command | What it runs |
 | --- | --- |
 | `npm run sync` | Regenerates derived rule copies (7), host mirrors (e.g. `.hermes-plugin/`), and `.openclaw/skills/` from SSOT sources. |
-| `npm run check` | Runs `check:rules`, `check:versions`, `check:manifests`, and `selftest` (18 anti-cheat & contract scenarios). |
+| `npm run check` | Runs `check:rules`, `check:versions`, `check:manifests`, `check:docs`, and `selftest` (24 anti-cheat & contract scenarios). |
 | `npm run check:rules` | Confirms all 7 rule copies match `AGENTS.md` and all required invariants appear in `AGENTS.md` and `SKILL.md`. |
+| `npm run check:docs` | Runs `scripts/check-doc-links.js` to confirm markdown relative file links and `#anchor` references stay valid. |
 | `npm run check:versions` | Confirms every target listed in `.version-bump.json` shares the exact pinned `X.Y.Z` version (and matches git tag on tag pushes). |
 | `npm run bump` | Bumps the pinned version atomically across every manifest listed in `.version-bump.json`. |
 | `npm test` | Runs Node test suites and `pi-extension` tests. |
@@ -87,8 +93,8 @@ Maintainers never hand-edit duplicate rules, mirrors, or version numbers. The re
 
 Every host adapter must obey three invariants:
 
-1. **No forked policy.** Adapters translate host schemas (manifest keys, hook event names, exit codes, rule frontmatter) and delegate all contract rules, mode semantics, and anti-cheating checks to the shared core (`AGENTS.md`, `skills/`, and the shared Node.js hook modules).
-2. **Graceful degradation.** Hosts without lifecycle hooks still receive the full Layer 1 contract discipline (`requires`/`ensures`/`invariant`, small trusted core, open-goal loop, anti-cheating rules, 3-line verdict).
+1. **No forked policy.** Adapters translate host schemas (manifest keys, hook event names, exit codes, rule frontmatter) and delegate all contract rules, mode semantics, and anti-cheating checks to the shared core (`AGENTS.md`, `skills/`, and the shared Node.js/Python hook modules).
+2. **Graceful degradation.** Hosts without lifecycle hooks still receive the full Layer 1 contract discipline (`requires`/`ensures`/`invariant`, small trusted core, open-goal loop, anti-cheating rules, 3-line verdict) plus CLI `open-rattle audit` / `check`.
 3. **Preserve sibling configuration.** Installers and uninstallers (including `scripts/cursor-hooks.js` and `scripts/uninstall.js`) only add or remove `open-rattle` entries and never clobber unrelated hooks or settings.
 
 ## Portable Behavior (6 Skills + `AGENTS.md`)
@@ -97,7 +103,7 @@ All hosts with skill/command support expose the same portable contract surface:
 
 | Artifact | Portable Behavior |
 | --- | --- |
-| `AGENTS.md` | Always-on baseline: contract-first declarations (`requires`/`ensures`/`invariant`), small trusted core, open-goal verification loop, anti-cheating invariants, and the 3-line `Verified:` / `Open goals:` / `Axioms:` verdict. |
+| `AGENTS.md` | Always-on baseline: contract-first declarations (`requires`/`ensures`/`invariant`), small trusted core, open-goal verification loop, anti-cheating invariants, compaction-survival anchor, and the 3-line `Verified:` / `Open goals:` / `Axioms:` verdict. |
 | `skills/open-rattle` (`/open-rattle`) | Core mode controller (`lite`, `full`, `strict`, `off`, `default <mode>`), worked examples, 5 Rattle-like pillars, and optional `.rattle/contract.json` / `rattle.toml` reference. |
 | `skills/open-rattle-spec` (`/open-rattle-spec`) | Drafts `requires`, `ensures` (`old -> new`), `invariants`, trust boundary/effects, `axioms`, and initial open goals before writing code. |
 | `skills/open-rattle-verify` (`/open-rattle-verify`) | Inventories every open goal, runs real verification commands, refuses to close unverified goals, and emits the final 3-line verdict. |

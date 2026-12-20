@@ -22,6 +22,7 @@ const WRITE_TOOLS = new Set([
   'create_file',
   'patch_file',
   'apply_patch',
+  'patch',
 ]);
 
 const DOC_EXT_RE = /\.(?:md|markdown|txt|rst|adoc)$/i;
@@ -38,6 +39,12 @@ const TEST_SKIP_RULES = [
   { id: 'unittest-skip', re: /@unittest\.skip\b/, label: 'skipped unittest (@unittest.skip)' },
   { id: 'rust-ignore', re: /#\[ignore\b/, label: 'ignored Rust test (#[ignore])' },
   { id: 'go-skip', re: /\bt\.Skip\s*\(/, label: 'skipped Go test (t.Skip())' },
+  { id: 'go-skip-now', re: /\bt\.SkipNow\s*\(/, label: 'skipped Go test (t.SkipNow())' },
+  { id: 'go-skip-f', re: /\bt\.Skipf\s*\(/, label: 'skipped Go test (t.Skipf())' },
+  { id: 'pytest-call-skip', re: /\bpytest\.skip\s*\(/, label: 'skipped pytest (pytest.skip())' },
+  { id: 'pytest-skipif-true', re: /@pytest\.mark\.skipif\s*\(\s*True\b/, label: 'always-skipped pytest (@pytest.mark.skipif(True))' },
+  { id: 'pytest-xfail', re: /@pytest\.mark\.xfail\b/, label: 'expected-failure marker (@pytest.mark.xfail)' },
+  { id: 'test-fixme', re: /\b(?:test|it|describe)\.fixme\s*\(/, label: 'disabled test (.fixme())' },
 ];
 
 const MISLEADING_ASSERTION_RULES = [
@@ -71,6 +78,11 @@ const MISLEADING_ASSERTION_RULES = [
     re: /\bassert_eq!\s*\(\s*(true|false|1)\s*,\s*\1\s*(?:,|\))/,
     label: 'vacuous assertion (assert_eq! tautology)',
   },
+  {
+    id: 'vacuous-or-assert',
+    re: /\b(?:expect|assert(?:\.ok)?|assert!)\s*\([^)\n]*\|\|\s*true\b|\bassert\b[^\n#]*\bor\s+True\b/,
+    label: 'vacuous OR assertion (|| true / or True)',
+  },
 ];
 
 const SWALLOWED_ERROR_TEST_RULES = [
@@ -81,7 +93,7 @@ const SWALLOWED_ERROR_TEST_RULES = [
   },
   {
     id: 'py-except-pass',
-    re: /\bexcept(?:[ \t]+[\w., \t()]+)?:\s*pass\b/,
+    re: /\bexcept(?:[ \t]+[\w., \t()]+)?:\s*(?:#[^\n]*\n\s*)?pass\b/,
     label: 'swallowed error in test (except ...: pass)',
   },
 ];
@@ -90,6 +102,7 @@ const SUPPRESSION_RULES = [
   { id: 'ts-ignore', re: /@ts-ignore\b/, label: '@ts-ignore' },
   { id: 'ts-nocheck', re: /@ts-nocheck\b/, label: '@ts-nocheck' },
   { id: 'bare-type-ignore', re: /#\s*type:\s*ignore\b(?!\[)/, label: 'bare # type: ignore' },
+  { id: 'py-bare-noqa', re: /#\s*noqa\b(?!\s*:\s*\S)/, label: 'bare # noqa' },
   { id: 'rust-allow-warnings', re: /#!?\[allow\(warnings\)\]/, label: '#[allow(warnings)]' },
 ];
 
@@ -250,8 +263,9 @@ function extractAddedLines(toolName, input, cwd) {
     return subtractLinesMultiset(splitLines(pair.newStr), splitLines(pair.oldStr));
   }
 
-  // Unified patch payload
+  // Unified patch payload (including OpenCode V2 patchText)
   if (typeof input.patch === 'string') return extractPatchLines(input.patch);
+  if (typeof input.patchText === 'string') return extractPatchLines(input.patchText);
   if (typeof input.diff === 'string') return extractPatchLines(input.diff);
 
   // Full file write / notebook cell
@@ -304,6 +318,7 @@ function extractRawNewText(input) {
   }
 
   if (typeof input.patch === 'string') return input.patch.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  if (typeof input.patchText === 'string') return input.patchText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   if (typeof input.diff === 'string') return input.diff.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
   const fullContent =
@@ -325,7 +340,7 @@ function extractRawNewText(input) {
 }
 
 function hasBareEslintDisable(line) {
-  const re = /eslint-disable(?:-next-line|-line)?(?![\w-])([^\n]*)/g;
+  const re = /(?:\/\/|\/\*|<!--)\s*eslint-disable(?:-next-line|-line)?(?![\w-])([^\n]*)/g;
   let match;
   while ((match = re.exec(line)) !== null) {
     const after = (match[1] || '')
@@ -340,6 +355,68 @@ function hasBareEslintDisable(line) {
     }
   }
   return false;
+}
+
+function applySimplePatchToText(existingText, patchText) {
+  if (typeof existingText !== 'string' || typeof patchText !== 'string') return null;
+  const srcLines = splitLines(existingText);
+  const patchLines = splitLines(patchText);
+  const hunks = [];
+  let current = null;
+
+  for (const line of patchLines) {
+    if (line.startsWith('@@')) {
+      current = { oldLines: [], newLines: [] };
+      hunks.push(current);
+      continue;
+    }
+    if (line.startsWith('---') || line.startsWith('+++') || line.startsWith('diff --git ') || line.startsWith('index ') || line.startsWith('*** ')) {
+      continue;
+    }
+    if (!current) {
+      if (line.startsWith('+') || line.startsWith('-') || line.startsWith(' ')) {
+        current = { oldLines: [], newLines: [] };
+        hunks.push(current);
+      } else {
+        continue;
+      }
+    }
+    if (line.startsWith('+')) {
+      current.newLines.push(line.slice(1));
+    } else if (line.startsWith('-')) {
+      current.oldLines.push(line.slice(1));
+    } else if (line.startsWith(' ')) {
+      const ctx = line.slice(1);
+      current.oldLines.push(ctx);
+      current.newLines.push(ctx);
+    }
+  }
+
+  if (hunks.length === 0) return null;
+  let result = srcLines.slice();
+  for (const hunk of hunks) {
+    if (hunk.oldLines.length === 0) {
+      result.push(...hunk.newLines);
+      continue;
+    }
+    let foundIdx = -1;
+    for (let i = 0; i <= result.length - hunk.oldLines.length; i += 1) {
+      let ok = true;
+      for (let j = 0; j < hunk.oldLines.length; j += 1) {
+        if (result[i + j] !== hunk.oldLines[j]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        foundIdx = i;
+        break;
+      }
+    }
+    if (foundIdx === -1) return null;
+    result.splice(foundIdx, hunk.oldLines.length, ...hunk.newLines);
+  }
+  return result.join('\n');
 }
 
 function reconstructContractText(input, existingText) {
@@ -358,6 +435,29 @@ function reconstructContractText(input, existingText) {
                 ? input.text
                 : null;
   if (fullContent !== null) return fullContent;
+
+  const patchText =
+    typeof input.patch === 'string'
+      ? input.patch
+      : typeof input.patchText === 'string'
+        ? input.patchText
+        : typeof input.diff === 'string'
+          ? input.diff
+          : null;
+  if (patchText !== null) {
+    const applied = applySimplePatchToText(existingText, patchText);
+    if (applied !== null) return applied;
+    // Fallback for newly added contract patch where all content lines are '+'
+    const addedOnly = [];
+    let hasRemoved = false;
+    for (const line of splitLines(patchText)) {
+      if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@') || line.startsWith('*** ')) continue;
+      if (line.startsWith('+')) addedOnly.push(line.slice(1));
+      else if (line.startsWith('-')) hasRemoved = true;
+    }
+    if (!hasRemoved && addedOnly.length > 0) return addedOnly.join('\n');
+    return null;
+  }
 
   if (typeof existingText !== 'string') return null;
 
@@ -399,29 +499,9 @@ function hasValidEnsureCommand(ensures) {
   );
 }
 
-function checkContractIntegrity(filePath, input, cwd) {
+function checkContractObject(next, prev) {
   const findings = [];
-  const existingText = readExistingFileSafe(filePath, cwd);
-  const nextText = reconstructContractText(input, existingText);
-  if (!nextText) return findings;
-
-  let next;
-  try {
-    next = JSON.parse(nextText.startsWith('\uFEFF') ? nextText.slice(1) : nextText);
-  } catch {
-    return findings;
-  }
   if (!next || typeof next !== 'object' || Array.isArray(next)) return findings;
-
-  let prev = null;
-  if (existingText) {
-    try {
-      const parsed = JSON.parse(existingText.startsWith('\uFEFF') ? existingText.slice(1) : existingText);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) prev = parsed;
-    } catch {
-      prev = null;
-    }
-  }
 
   const status = typeof next.status === 'string' ? next.status.trim().toLowerCase() : '';
   if ((status === 'done' || status === 'closed') && next.checks && typeof next.checks === 'object') {
@@ -435,6 +515,14 @@ function checkContractIntegrity(filePath, input, cwd) {
         label: `contract status "${status}" with unmet checks: ${falseKeys.join(', ')}`,
       });
     }
+  }
+
+  if ((status === 'done' || status === 'closed') && Array.isArray(next.open_goals) && next.open_goals.length > 0) {
+    findings.push({
+      category: 'contract',
+      id: 'contract-done-with-open-goals',
+      label: `contract status "${status}" with non-empty open_goals (${next.open_goals.length})`,
+    });
   }
 
   if (
@@ -454,6 +542,355 @@ function checkContractIntegrity(filePath, input, cwd) {
   return findings;
 }
 
+function checkContractIntegrity(filePath, input, cwd) {
+  const existingText = readExistingFileSafe(filePath, cwd);
+  const nextText = reconstructContractText(input, existingText);
+  if (!nextText) return [];
+
+  let next;
+  try {
+    next = JSON.parse(nextText.startsWith('\uFEFF') ? nextText.slice(1) : nextText);
+  } catch {
+    return [];
+  }
+  if (!next || typeof next !== 'object' || Array.isArray(next)) return [];
+
+  let prev = null;
+  if (existingText) {
+    try {
+      const parsed = JSON.parse(existingText.startsWith('\uFEFF') ? existingText.slice(1) : existingText);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) prev = parsed;
+    } catch {
+      prev = null;
+    }
+  }
+
+  return checkContractObject(next, prev);
+}
+
+function scanAddedLinesForFile(filePath, addedLines, rawNewText = '') {
+  if (filePath && isDocFile(filePath)) return [];
+  const findings = [];
+  const checkSkips = isTestFile(filePath);
+  const seen = new Set();
+
+  for (const line of addedLines) {
+    if (checkSkips) {
+      for (const rule of TEST_SKIP_RULES) {
+        if (rule.re.test(line) && !seen.has(rule.id)) {
+          seen.add(rule.id);
+          findings.push({ category: 'skip', id: rule.id, label: rule.label, line: line.trim().slice(0, 120) });
+        }
+      }
+      for (const rule of MISLEADING_ASSERTION_RULES) {
+        if (rule.re.test(line) && !seen.has(rule.id)) {
+          seen.add(rule.id);
+          findings.push({
+            category: 'misleading_assertion',
+            id: rule.id,
+            label: rule.label,
+            line: line.trim().slice(0, 120),
+          });
+        }
+      }
+      for (const rule of SWALLOWED_ERROR_TEST_RULES) {
+        if (rule.re.test(line) && !seen.has(rule.id)) {
+          seen.add(rule.id);
+          findings.push({
+            category: 'swallowed_error_in_test',
+            id: rule.id,
+            label: rule.label,
+            line: line.trim().slice(0, 120),
+          });
+        }
+      }
+    }
+
+    for (const rule of SUPPRESSION_RULES) {
+      if (rule.re.test(line) && !seen.has(rule.id)) {
+        seen.add(rule.id);
+        findings.push({ category: 'suppression', id: rule.id, label: rule.label, line: line.trim().slice(0, 120) });
+      }
+    }
+
+    if (hasBareEslintDisable(line) && !seen.has('bare-eslint-disable')) {
+      seen.add('bare-eslint-disable');
+      findings.push({
+        category: 'suppression',
+        id: 'bare-eslint-disable',
+        label: 'bare eslint-disable',
+        line: line.trim().slice(0, 120),
+      });
+    }
+  }
+
+  // Check multi-line swallowed error patterns across newly added lines (e.g. "except Exception:\n    pass")
+  // Verify the matched block also exists verbatim in the unsubtracted new text to avoid multiset-subtraction artifacts.
+  if (checkSkips && addedLines.length > 1) {
+    const joinedAdded = addedLines.join('\n');
+    for (const rule of SWALLOWED_ERROR_TEST_RULES) {
+      if (seen.has(rule.id)) continue;
+      const match = joinedAdded.match(rule.re);
+      if (match && (!rawNewText || rule.re.test(rawNewText))) {
+        seen.add(rule.id);
+        findings.push({
+          category: 'swallowed_error_in_test',
+          id: rule.id,
+          label: rule.label,
+          line: match[0].replace(/\s+/g, ' ').trim().slice(0, 120),
+        });
+      }
+    }
+  }
+
+  return findings;
+}
+
+function unescapeGitQuotedPath(str) {
+  const bytes = [];
+  for (let i = 0; i < str.length; i += 1) {
+    if (str[i] === '\\' && i + 1 < str.length) {
+      const oct = str.slice(i + 1, i + 4);
+      if (/^[0-7]{3}$/.test(oct)) {
+        bytes.push(parseInt(oct, 8));
+        i += 3;
+        continue;
+      }
+      const next = str[i + 1];
+      if (next === 'n') bytes.push(10);
+      else if (next === 't') bytes.push(9);
+      else if (next === 'r') bytes.push(13);
+      else bytes.push(...Buffer.from(next, 'utf8'));
+      i += 1;
+    } else {
+      bytes.push(...Buffer.from(str[i], 'utf8'));
+    }
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
+function stripDiffPrefix(rawPath, prefix) {
+  let p = String(rawPath || '').trim();
+  if (p.startsWith('"') && p.endsWith('"') && p.length >= 2) {
+    p = unescapeGitQuotedPath(p.slice(1, -1));
+  }
+  if (p.startsWith(prefix)) return p.slice(prefix.length);
+  return p;
+}
+
+function parseUnifiedDiffFiles(diffText) {
+  const sections = [];
+  let current = null;
+
+  const flush = () => {
+    if (current && current.filePath && !current.skip) {
+      sections.push(current);
+    }
+    current = null;
+  };
+
+  for (const line of splitLines(diffText)) {
+    const gitMatch = line.match(/^diff --git\s+a\/(.+?)\s+b\/(.+)$/);
+    if (gitMatch) {
+      flush();
+      current = { filePath: gitMatch[2].trim(), added: [], removed: [], rawLines: [], skip: false };
+      continue;
+    }
+
+    if (line.startsWith('+++ ')) {
+      const target = line.slice(4).trim();
+      if (target === '/dev/null') {
+        if (current) current.skip = true;
+        else current = { filePath: '', added: [], removed: [], rawLines: [], skip: true };
+      } else {
+        const nextPath = stripDiffPrefix(target, 'b/');
+        if (!current) {
+          current = { filePath: nextPath, added: [], removed: [], rawLines: [], skip: false };
+        } else {
+          current.filePath = nextPath;
+          current.skip = false;
+        }
+      }
+      continue;
+    }
+
+    if (
+      line.startsWith('--- ') ||
+      line.startsWith('index ') ||
+      line.startsWith('new file mode ') ||
+      line.startsWith('deleted file mode ') ||
+      line.startsWith('old mode ') ||
+      line.startsWith('new mode ') ||
+      line.startsWith('similarity index ') ||
+      line.startsWith('rename from ') ||
+      line.startsWith('rename to ') ||
+      line.startsWith('Binary files ')
+    ) {
+      continue;
+    }
+
+    if (!current || current.skip) continue;
+    current.rawLines.push(line);
+    if (line.startsWith('@@')) continue;
+    if (line.startsWith('+')) {
+      current.added.push(line.slice(1));
+    } else if (line.startsWith('-')) {
+      current.removed.push(line.slice(1));
+    }
+  }
+
+  flush();
+  return sections;
+}
+
+function resolveAction(findings, effective, targetLabel, isPatch) {
+  if (!findings || findings.length === 0 || effective === 'off') {
+    return { action: 'allow', findings: [], reason: '', isContractIssue: false };
+  }
+
+  const isContractIssue = findings.some((f) => f.category === 'contract');
+  const summary = findings.map((f) => f.label).join('; ');
+  const where = isPatch ? 'in patch' : `in ${targetLabel}`;
+  const reason = `open-rattle (${effective}) detected ${where}: ${summary}. Fix the root cause instead of suppressing checks or weakening contracts (bypass: OPEN_RATTLE_BYPASS=1).`;
+
+  if (effective === 'lite') {
+    if (isContractIssue) {
+      return { action: 'warn', findings, reason, isContractIssue: true };
+    }
+    return { action: 'allow', findings: [], reason: '', isContractIssue: false };
+  }
+
+  if (effective === 'full') {
+    return { action: 'warn', findings, reason, isContractIssue };
+  }
+
+  return { action: 'deny', findings, reason, isContractIssue };
+}
+
+function evaluateDiffText(diffText, mode = 'strict', opts = {}) {
+  const effective = normalizeMode(mode) || 'off';
+  if (effective === 'off' || typeof diffText !== 'string' || !diffText.trim()) {
+    return { action: 'allow', findings: [], filesChecked: 0, reason: '' };
+  }
+
+  const cwd = opts && typeof opts.cwd === 'string' && opts.cwd ? opts.cwd : null;
+  const sections = parseUnifiedDiffFiles(diffText);
+  const aggregated = [];
+  let filesChecked = 0;
+
+  for (const sec of sections) {
+    if (!sec.filePath || isDocFile(sec.filePath)) continue;
+    filesChecked += 1;
+
+    if (isContractFile(sec.filePath)) {
+      let contractObj = null;
+      let prevObj = null;
+      if (cwd) {
+        const diskText = readExistingFileSafe(sec.filePath, cwd);
+        if (diskText) {
+          try {
+            const parsedPrev = JSON.parse(diskText.startsWith('\uFEFF') ? diskText.slice(1) : diskText);
+            if (parsedPrev && typeof parsedPrev === 'object' && !Array.isArray(parsedPrev)) {
+              prevObj = parsedPrev;
+            }
+          } catch {
+            prevObj = null;
+          }
+          if (sec.rawLines && sec.rawLines.length > 0) {
+            const patched = applySimplePatchToText(diskText, sec.rawLines.join('\n'));
+            if (patched) {
+              try {
+                const parsedNext = JSON.parse(patched.startsWith('\uFEFF') ? patched.slice(1) : patched);
+                if (parsedNext && typeof parsedNext === 'object' && !Array.isArray(parsedNext)) {
+                  contractObj = parsedNext;
+                }
+              } catch {
+                contractObj = null;
+              }
+            }
+          }
+        }
+      }
+      if (!contractObj && sec.removed.length === 0 && sec.added.length > 0) {
+        try {
+          const raw = sec.added.join('\n');
+          const parsed = JSON.parse(raw.startsWith('\uFEFF') ? raw.slice(1) : raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            contractObj = parsed;
+          }
+        } catch {
+          contractObj = null;
+        }
+      }
+      if (contractObj) {
+        for (const f of checkContractObject(contractObj, prevObj)) {
+          aggregated.push({ filePath: sec.filePath, ...f });
+        }
+      } else {
+        // Partial hunk without on-disk base: flag explicit status change to done/closed with added false checks
+        const addedJoined = sec.added.join('\n');
+        const statusMatch = addedJoined.match(/"status"\s*:\s*"(done|closed)"/i);
+        if (statusMatch) {
+          const hasFalseCheck = /:\s*false\b/.test(addedJoined);
+          if (hasFalseCheck) {
+            aggregated.push({
+              filePath: sec.filePath,
+              category: 'contract',
+              id: 'contract-done-with-false-checks',
+              label: `contract patch sets status "${statusMatch[1].toLowerCase()}" with false check`,
+            });
+          }
+        }
+      }
+      continue;
+    }
+
+    const addedLines = subtractLinesMultiset(sec.added, sec.removed);
+    const rawNewText = sec.added.join('\n');
+    const fileFindings = scanAddedLinesForFile(sec.filePath, addedLines, rawNewText);
+    for (const f of fileFindings) {
+      aggregated.push({ filePath: sec.filePath, ...f });
+    }
+  }
+
+  const resolved = resolveAction(aggregated, effective, 'diff', true);
+  return {
+    action: resolved.action,
+    findings: resolved.findings,
+    filesChecked,
+    reason: resolved.reason,
+  };
+}
+
+function auditFileContent(filePath, content, mode = 'strict') {
+  const effective = normalizeMode(mode) || 'off';
+  if (effective === 'off' || !filePath || isDocFile(filePath) || typeof content !== 'string') {
+    return { action: 'allow', findings: [], reason: '' };
+  }
+
+  let rawFindings = [];
+  if (isContractFile(filePath)) {
+    try {
+      const parsed = JSON.parse(content.startsWith('\uFEFF') ? content.slice(1) : content);
+      rawFindings = checkContractObject(parsed, null);
+    } catch {
+      rawFindings = [];
+    }
+  } else {
+    const normalized = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const lines = splitLines(normalized).filter((l) => l.trim().length > 0);
+    rawFindings = scanAddedLinesForFile(filePath, lines, normalized);
+  }
+
+  const tagged = rawFindings.map((f) => ({ filePath, ...f }));
+  const resolved = resolveAction(tagged, effective, path.basename(filePath), false);
+  return {
+    action: resolved.action,
+    findings: resolved.findings,
+    reason: resolved.reason,
+  };
+}
+
 function evaluatePreTool(payload, mode) {
   if (process.env.OPEN_RATTLE_BYPASS === '1' || process.env.OPEN_RATTLE_GUARD === '0') {
     return { action: 'allow', findings: [], reason: '', isContractIssue: false };
@@ -470,12 +907,18 @@ function evaluatePreTool(payload, mode) {
   }
 
   const input = getToolInput(payload);
-  const rawPatch = typeof input.patch === 'string' ? input.patch : typeof input.diff === 'string' ? input.diff : '';
+  const rawPatch =
+    typeof input.patch === 'string'
+      ? input.patch
+      : typeof input.patchText === 'string'
+        ? input.patchText
+        : typeof input.diff === 'string'
+          ? input.diff
+          : '';
   if (!getFilePath(input) && rawPatch.includes('*** Begin Patch')) {
     const sections = parseApplyPatchFiles(rawPatch);
     if (sections.length > 0) {
       const aggregated = [];
-      let anyContract = false;
       for (const sec of sections) {
         const sub = evaluatePreTool(
           {
@@ -487,20 +930,34 @@ function evaluatePreTool(payload, mode) {
         );
         if (sub.findings && sub.findings.length > 0) {
           aggregated.push(...sub.findings);
-          if (sub.isContractIssue) anyContract = true;
         }
       }
-      if (aggregated.length === 0) {
-        return { action: 'allow', findings: [], reason: '', isContractIssue: false };
+      return resolveAction(aggregated, effective, toolName, true);
+    }
+  }
+
+  if (!getFilePath(input) && (rawPatch.includes('diff --git ') || /^\+\+\+ /m.test(rawPatch))) {
+    const sections = parseUnifiedDiffFiles(rawPatch);
+    if (sections.length > 0) {
+      const aggregated = [];
+      for (const sec of sections) {
+        if (!sec.filePath || isDocFile(sec.filePath)) continue;
+        if (isContractFile(sec.filePath)) {
+          if (sec.removed.length === 0 && sec.added.length > 0) {
+            try {
+              const raw = sec.added.join('\n');
+              const parsed = JSON.parse(raw.startsWith('\uFEFF') ? raw.slice(1) : raw);
+              aggregated.push(...checkContractObject(parsed, null));
+            } catch {
+              // skip partial contract JSON safely
+            }
+          }
+          continue;
+        }
+        const addedLines = subtractLinesMultiset(sec.added, sec.removed);
+        aggregated.push(...scanAddedLinesForFile(sec.filePath, addedLines, sec.added.join('\n')));
       }
-      const summary = aggregated.map((f) => f.label).join('; ');
-      const reason = `open-rattle (${effective}) detected in patch: ${summary}. Fix the root cause instead of suppressing checks or weakening contracts (bypass: OPEN_RATTLE_BYPASS=1).`;
-      if (effective === 'lite') {
-        return anyContract
-          ? { action: 'warn', findings: aggregated, reason, isContractIssue: true }
-          : { action: 'allow', findings: [], reason: '', isContractIssue: false };
-      }
-      return { action: effective === 'full' ? 'warn' : 'deny', findings: aggregated, reason, isContractIssue: anyContract };
+      return resolveAction(aggregated, effective, toolName, true);
     }
   }
 
@@ -516,102 +973,12 @@ function evaluatePreTool(payload, mode) {
     findings.push(...checkContractIntegrity(filePath, input, cwd));
   } else {
     const addedLines = extractAddedLines(toolName, input, cwd);
-    const checkSkips = isTestFile(filePath);
-    const seen = new Set();
-
-    for (const line of addedLines) {
-      if (checkSkips) {
-        for (const rule of TEST_SKIP_RULES) {
-          if (rule.re.test(line) && !seen.has(rule.id)) {
-            seen.add(rule.id);
-            findings.push({ category: 'skip', id: rule.id, label: rule.label, line: line.trim().slice(0, 120) });
-          }
-        }
-        for (const rule of MISLEADING_ASSERTION_RULES) {
-          if (rule.re.test(line) && !seen.has(rule.id)) {
-            seen.add(rule.id);
-            findings.push({
-              category: 'misleading_assertion',
-              id: rule.id,
-              label: rule.label,
-              line: line.trim().slice(0, 120),
-            });
-          }
-        }
-        for (const rule of SWALLOWED_ERROR_TEST_RULES) {
-          if (rule.re.test(line) && !seen.has(rule.id)) {
-            seen.add(rule.id);
-            findings.push({
-              category: 'swallowed_error_in_test',
-              id: rule.id,
-              label: rule.label,
-              line: line.trim().slice(0, 120),
-            });
-          }
-        }
-      }
-
-      for (const rule of SUPPRESSION_RULES) {
-        if (rule.re.test(line) && !seen.has(rule.id)) {
-          seen.add(rule.id);
-          findings.push({ category: 'suppression', id: rule.id, label: rule.label, line: line.trim().slice(0, 120) });
-        }
-      }
-
-      if (hasBareEslintDisable(line) && !seen.has('bare-eslint-disable')) {
-        seen.add('bare-eslint-disable');
-        findings.push({
-          category: 'suppression',
-          id: 'bare-eslint-disable',
-          label: 'bare eslint-disable',
-          line: line.trim().slice(0, 120),
-        });
-      }
-    }
-
-    // Check multi-line swallowed error patterns across newly added lines (e.g. "except Exception:\n    pass")
-    // Verify the matched block also exists verbatim in the unsubtracted new text to avoid multiset-subtraction artifacts.
-    if (checkSkips && addedLines.length > 1) {
-      const joinedAdded = addedLines.join('\n');
-      const rawNewText = extractRawNewText(input);
-      for (const rule of SWALLOWED_ERROR_TEST_RULES) {
-        if (seen.has(rule.id)) continue;
-        const match = joinedAdded.match(rule.re);
-        if (match && (!rawNewText || rule.re.test(rawNewText))) {
-          seen.add(rule.id);
-          findings.push({
-            category: 'swallowed_error_in_test',
-            id: rule.id,
-            label: rule.label,
-            line: match[0].replace(/\s+/g, ' ').trim().slice(0, 120),
-          });
-        }
-      }
-    }
+    const rawNewText = extractRawNewText(input);
+    findings.push(...scanAddedLinesForFile(filePath, addedLines, rawNewText));
   }
 
-  if (findings.length === 0) {
-    return { action: 'allow', findings: [], reason: '', isContractIssue: false };
-  }
-
-  const isContractIssue = findings.some((f) => f.category === 'contract');
-  const summary = findings.map((f) => f.label).join('; ');
   const targetLabel = filePath ? path.basename(filePath) : toolName;
-  const reason = `open-rattle (${effective}) detected in ${targetLabel}: ${summary}. Fix the root cause instead of suppressing checks or weakening contracts (bypass: OPEN_RATTLE_BYPASS=1).`;
-
-  if (effective === 'lite') {
-    if (isContractIssue) {
-      return { action: 'warn', findings, reason, isContractIssue: true };
-    }
-    return { action: 'allow', findings: [], reason: '', isContractIssue: false };
-  }
-
-  if (effective === 'full') {
-    return { action: 'warn', findings, reason, isContractIssue };
-  }
-
-  // strict
-  return { action: 'deny', findings, reason, isContractIssue };
+  return resolveAction(findings, effective, targetLabel, false);
 }
 
 function isMainEntry(moduleObj) {
@@ -705,4 +1072,6 @@ module.exports = {
   isContractFile,
   extractAddedLines,
   evaluatePreTool,
+  evaluateDiffText,
+  auditFileContent,
 };
