@@ -1,0 +1,90 @@
+name: Bug Report
+description: Report a bug in open-rattle CLI, hooks, rules, or host adapters
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please include `open-rattle doctor --json` output (with private paths redacted).
+  - type: input
+    id: summary
+    attributes:
+      label: Summary
+      description: Concise one-line description of what broke.
+      placeholder: PreToolUse hook did not block test.skip() in OpenCode
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent / Host
+      options:
+        - Claude Code
+        - OpenAI Codex
+        - Cursor
+        - Antigravity (agy / IDE)
+        - Gemini CLI
+        - GitHub Copilot CLI
+        - OpenCode
+        - Hermes Agent
+        - Pi / Oh-My-OpenCode (OmO)
+        - CLI / GitHub Action
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - WSL
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Active open-rattle mode
+      options:
+        - strict
+        - full
+        - lite
+        - off
+        - unknown
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: open-rattle version / commit & Node.js version
+      placeholder: "open-rattle 0.2.1 · node v22.14.0"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Diagnostics (open-rattle doctor --json)
+      description: Paste output with any private paths or tokens redacted.
+      render: json
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs. actual behavior
+      placeholder: |
+        - Expected:
+        - Actual:
+    validations:
+      required: true

@@ -15,9 +15,13 @@ function envDir(name, fallback) {
   return value && value.trim() ? value.trim() : fallback;
 }
 
-function getOpenCodeShimPath() {
+function getOpenCodeShimPaths() {
   const xdgConfigHome = envDir('XDG_CONFIG_HOME', path.join(os.homedir(), '.config'));
-  return path.join(xdgConfigHome, 'opencode', 'plugins', 'open-rattle.mjs');
+  const pluginsDir = path.join(xdgConfigHome, 'opencode', 'plugins');
+  return [
+    path.join(pluginsDir, 'open-rattle.js'),
+    path.join(pluginsDir, 'open-rattle.mjs'),
+  ];
 }
 
 function getTargets() {
@@ -68,20 +72,21 @@ function uninstall() {
     console.log(`Removed: ${target}`);
   }
 
-  const opencodeShim = getOpenCodeShimPath();
-  try {
-    const stat = fs.lstatSync(opencodeShim);
-    if (stat.isFile()) {
-      const content = fs.readFileSync(opencodeShim, 'utf8');
-      if (content.includes(OPENCODE_SHIM_MARKER)) {
-        fs.rmSync(opencodeShim, { force: true });
-        removed.push(opencodeShim);
-        console.log(`Removed: ${opencodeShim}`);
+  for (const opencodeShim of getOpenCodeShimPaths()) {
+    try {
+      const stat = fs.lstatSync(opencodeShim);
+      if (stat.isFile()) {
+        const content = fs.readFileSync(opencodeShim, 'utf8');
+        if (content.includes(OPENCODE_SHIM_MARKER)) {
+          fs.rmSync(opencodeShim, { force: true });
+          removed.push(opencodeShim);
+          console.log(`Removed: ${opencodeShim}`);
+        }
       }
-    }
-  } catch (err) {
-    if (!err || err.code !== 'ENOENT') {
-      throw err;
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') {
+        throw err;
+      }
     }
   }
 

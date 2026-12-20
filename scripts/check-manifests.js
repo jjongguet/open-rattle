@@ -235,11 +235,14 @@ function checkManifests(rootDir = ROOT) {
   }
 
   // 3. Hermes manifest must match root plugin.yaml verbatim (normalized LF),
-  //    and root plugin.yaml must declare pre_tool_call under provides_hooks.
+  //    and root plugin.yaml must declare pre_tool_call and pre_verify under provides_hooks.
   try {
     const rootYaml = readNormalized(path.join(rootDir, 'plugin.yaml'));
     if (!hasProvidesHook(rootYaml, 'pre_tool_call')) {
       errors.push('plugin.yaml: provides_hooks must include "pre_tool_call".');
+    }
+    if (!hasProvidesHook(rootYaml, 'pre_verify')) {
+      errors.push('plugin.yaml: provides_hooks must include "pre_verify".');
     }
     const hermesYaml = readNormalized(path.join(rootDir, '.hermes-plugin', 'plugin.yaml'));
     if (rootYaml !== hermesYaml) {
@@ -247,6 +250,30 @@ function checkManifests(rootDir = ROOT) {
     }
   } catch (err) {
     errors.push(`Missing or unreadable plugin.yaml / .hermes-plugin/plugin.yaml: ${err.message}`);
+  }
+
+  // 3b. Gemini CLI hook timeouts must be in milliseconds (>= 1000).
+  try {
+    const geminiHooksObj = JSON.parse(readNormalized(path.join(rootDir, 'hooks', 'gemini-hooks.json')));
+    if (geminiHooksObj && geminiHooksObj.hooks && typeof geminiHooksObj.hooks === 'object') {
+      for (const [eventName, groups] of Object.entries(geminiHooksObj.hooks)) {
+        if (!Array.isArray(groups)) continue;
+        for (const group of groups) {
+          const items = group && Array.isArray(group.hooks) ? group.hooks : [group];
+          for (const item of items) {
+            if (item && Object.prototype.hasOwnProperty.call(item, 'timeout')) {
+              if (typeof item.timeout !== 'number' || item.timeout < 1000) {
+                errors.push(
+                  `hooks/gemini-hooks.json: ${eventName} timeout must be >= 1000 ms, got ${JSON.stringify(item.timeout)}`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch (err) {
+    errors.push(`Failed to validate hooks/gemini-hooks.json timeouts: ${err.message}`);
   }
 
   // 4. All 6 commands/*.toml must have description =, prompt =, and {{args}}.

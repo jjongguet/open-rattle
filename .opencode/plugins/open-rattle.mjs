@@ -364,7 +364,7 @@ export default {
           {
             tool_name: input?.tool,
             tool_input: output?.args ?? input?.args,
-            cwd: input?.cwd || process.cwd(),
+            cwd: input?.cwd || baseDir,
           },
           mode
         );
@@ -384,7 +384,8 @@ export default {
     }
   },
 
-  async server({ client } = {}) {
+  async server({ client, directory, worktree } = {}) {
+    const baseDir = directory || worktree || process.cwd();
     return {
       async config(cfg) {
         if (!cfg || typeof cfg !== 'object') return;
@@ -405,7 +406,7 @@ export default {
       },
 
       async 'experimental.chat.system.transform'(input, output) {
-        const instructions = buildContextPayload(input?.cwd || process.cwd());
+        const instructions = buildContextPayload(input?.cwd || baseDir);
         if (!instructions) return;
         appendInstructionsToOutput(output, instructions);
       },
@@ -442,7 +443,7 @@ export default {
           {
             tool_name: input?.tool,
             tool_input: output?.args ?? input?.args,
-            cwd: input?.cwd || process.cwd(),
+            cwd: input?.cwd || baseDir,
           },
           mode
         );
@@ -467,7 +468,7 @@ export default {
         try {
           const mode = readMode();
           if (mode === 'off') return;
-          const res = runContractCheck(event?.properties?.cwd || process.cwd());
+          const res = runContractCheck(event?.properties?.cwd || baseDir);
           if (!res || !res.hasContract || res.ok) return;
           if (client?.app?.log) {
             await client.app.log({

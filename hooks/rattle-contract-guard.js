@@ -385,6 +385,9 @@ function extractEditPair(entry) {
   if (typeof entry.new_string === 'string') {
     return { oldStr: typeof entry.old_string === 'string' ? entry.old_string : '', newStr: entry.new_string };
   }
+  if (typeof entry.newString === 'string') {
+    return { oldStr: typeof entry.oldString === 'string' ? entry.oldString : '', newStr: entry.newString };
+  }
   if (typeof entry.new_str === 'string') {
     return { oldStr: typeof entry.old_str === 'string' ? entry.old_str : '', newStr: entry.new_str };
   }

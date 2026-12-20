@@ -25,11 +25,13 @@
 <p>
   <a href="https://github.com/jjongguet/open-rattle/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jjongguet/open-rattle/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI"></a>
   <a href="https://github.com/jjongguet/open-rattle/releases"><img src="https://img.shields.io/github/v/release/jjongguet/open-rattle?style=flat-square&amp;label=release" alt="Release"></a>
-  <a href="../docs/agent-portability.md"><img src="https://img.shields.io/badge/native%20hooks-8%20agents%20%C2%B7%2025%2B%20supported-059669?style=flat-square" alt="Hooks nativos para 8 agentes, más de 25 compatibles"></a>
+  <a href="https://jjongguet.github.io/open-rattle/"><img src="https://img.shields.io/badge/playground-try%20live-0284c7?style=flat-square" alt="Probar Playground en vivo"></a>
+  <a href="../evals/README.md"><img src="https://img.shields.io/badge/live%20verified-7%2F9%20CLIs%20%C2%B7%20F1%201.000-059669?style=flat-square" alt="7 de 9 CLIs verificadas en vivo, F1 1.000"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563eb?style=flat-square" alt="Licencia Apache-2.0"></a>
 </p>
 
 <p>
+  <a href="https://jjongguet.github.io/open-rattle/#playground">Playground en vivo</a> ·
   <a href="#instalación">Instalación</a> ·
   <a href="#demostración-en-vivo">Demo</a> ·
   <a href="#qué-impone">Cómo funciona</a> ·
@@ -50,7 +52,7 @@
   <img src="../assets/demo.gif" width="840" alt="Sesión real de sandbox en Claude Code: PreToolUse de open-rattle bloquea test.skip(), la puerta Stop impide cerrar antes de tiempo, el agente corrige el error raíz y pasa 4/4">
 </p>
 
-<p align="center"><sub>Capturado en ejecuciones reales aisladas de sandbox en <code>claude 2.1.353</code> (<a href="../evals/README.md"><code>evals/README.md</code></a>): <strong>36/36</strong> en el benchmark determinista de trampas (F1 = 1.000, 0 falsos positivos) · El control omitió 2/4 tests, <code>open-rattle</code> bloqueó los atajos y terminó con <strong>4/4 aprobados, 0 omitidos</strong>.</sub></p>
+<p align="center"><sub>Capturado en ejecuciones reales aisladas de sandbox en <code>claude 2.1.353</code> (<a href="../evals/README.md"><code>evals/README.md</code></a>): <strong>36/36</strong> en el benchmark determinista de trampas (F1 = 1.000, 0 falsos positivos) · El control omitió 2/4 tests, <code>open-rattle</code> bloqueó los atajos y terminó con <strong>4/4 aprobados, 0 omitidos</strong> · <strong>7/9 CLIs reales verificadas en vivo</strong> (<code>claude 2.1.353</code>, <code>agy 1.6.1</code>, <code>codex 0.159.3</code>, <code>copilot 1.0.78</code>, <code>omo 5.1.8</code>, <code>opencode 1.19.6</code>, <code>hermes 0.19.0</code>) · Prueba las reglas al instante en el <a href="https://jjongguet.github.io/open-rattle/#playground">Playground en vivo</a>.</sub></p>
 
 ---
 
@@ -171,7 +173,7 @@ open-rattle install opencode
 | **Gemini CLI** | ✅ | ✅ (`BeforeTool`) | ✅ (`AfterAgent`) | ✅ |
 | **GitHub Copilot CLI** | ✅ | ✅ (`preToolUse`) | — | ✅ |
 | **OpenCode** | ✅ | ✅ (`tool.execute.before`) | Registro informativo | ✅ |
-| **Hermes Agent** | ✅ | ✅ (`pre_tool_call`) | — | ✅ |
+| **Hermes Agent** | ✅ | ✅ (`pre_tool_call`) | ✅ (`pre_verify`) | ✅ |
 | **Pi / OmO 5.0** | ✅ | ✅ (`tool_call`) | `/open-rattle-check` | ✅ |
 | **Windsurf, Cline, Kiro, Qoder, Zed, Goose y 10+ más** | ✅ | — | — | ✅ |
 

@@ -168,7 +168,7 @@ class HermesPluginTests(unittest.TestCase):
         for skill in ctx.skills:
             self.assertIsInstance(skill["path"], Path)
             self.assertTrue(bool(skill["description"]))
-        self.assertEqual(set(ctx.hooks.keys()), {"pre_llm_call", "pre_tool_call", "pre_gateway_dispatch"})
+        self.assertEqual(set(ctx.hooks.keys()), {"pre_llm_call", "pre_tool_call", "pre_gateway_dispatch", "pre_verify"})
         self.assertEqual(len(ctx.commands), 6)
         self.assertIn("open-rattle", ctx.commands)
 
@@ -183,6 +183,7 @@ class HermesPluginTests(unittest.TestCase):
 
         dispatch = ctx.hooks["pre_gateway_dispatch"]
         dispatched = dispatch({"text": "/open-rattle-spec auth"})
+        self.assertEqual(dispatched["action"], "rewrite")
         self.assertTrue(dispatched["rewritten"])
         self.assertIn("Target: auth", dispatched["text"])
 
@@ -194,6 +195,8 @@ class HermesPluginTests(unittest.TestCase):
             tool_input={"file_path": "tests/a.test.js", "content": "test." + "skip('x', () => {})\n"},
             session_id="sess-guard",
         )
+        self.assertEqual(blocked["action"], "block")
+        self.assertIn("open-rattle (strict)", blocked["message"])
         self.assertTrue(blocked["block"])
         self.assertIn("open-rattle (strict)", blocked["reason"])
 
@@ -380,6 +383,109 @@ class HermesPluginTests(unittest.TestCase):
         )
         self.assertEqual(real_del["action"], "deny")
         self.assertTrue(any(f["id"] == "deleted-test-case" for f in real_del["findings"]))
+
+        # OpenCode camelCase oldString / newString
+        oc_edit = root_plugin.evaluate_pre_tool(
+            "edit",
+            {"filePath": "tests/app.test.js", "oldString": "test(", "newString": f"test{skip_tok}("},
+            mode="strict",
+        )
+        self.assertEqual(oc_edit["action"], "deny")
+        self.assertTrue(any(f["id"] == "test-skip" for f in oc_edit["findings"]))
+
+        # Hermes V4A patch mode
+        hermes_patch = root_plugin.evaluate_pre_tool(
+            "patch",
+            {"mode": "patch", "patch": patch_body},
+            mode="strict",
+        )
+        self.assertEqual(hermes_patch["action"], "deny")
+        self.assertTrue(any(f["id"] == "test-skip" for f in hermes_patch["findings"]))
+        self.assertFalse(any(f["id"] == "deleted-test-case" for f in hermes_patch["findings"]))
+
+    def test_plugin_yaml_manifests_list_pre_verify_hook(self):
+        for manifest_path in (REPO_ROOT / "plugin.yaml", REPO_ROOT / ".hermes-plugin" / "plugin.yaml"):
+            with self.subTest(manifest=str(manifest_path.relative_to(REPO_ROOT))):
+                hooks = self._parse_yaml_list_section(manifest_path, "provides_hooks")
+                self.assertIn("pre_verify", hooks)
+
+    def test_pre_verify_contract_gate_and_circuit_breaker(self):
+        import json
+
+        proj = Path(self._tmpdir.name) / "proj"
+        rattle_dir = proj / ".rattle"
+        rattle_dir.mkdir(parents=True, exist_ok=True)
+        contract_file = rattle_dir / "contract.json"
+        state_dir = Path(self._tmpdir.name) / "state"
+        saved_state_env = os.environ.get("OPEN_RATTLE_STATE_DIR")
+        os.environ["OPEN_RATTLE_STATE_DIR"] = str(state_dir)
+        try:
+            # 1. Open contract blocks with action=continue & decision=block, records stop-state
+            contract_file.write_text(
+                json.dumps({"issue": "T-1", "status": "open", "checks": {"tests": False}, "ensures": []}),
+                encoding="utf-8",
+            )
+            res_open = root_plugin._pre_verify(session_id="s-open", coding=True, attempt=0, cwd=str(proj))
+            self.assertEqual(res_open["action"], "continue")
+            self.assertEqual(res_open["decision"], "block")
+            self.assertIn('still "open"', res_open["message"])
+            self.assertTrue((state_dir / "stop-state").is_dir())
+            self.assertTrue(any(p.suffix == ".json" for p in (state_dir / "stop-state").iterdir()))
+
+            # 2. Circuit breaker stops blocking once attempt >= 3
+            res_cb = root_plugin._pre_verify(session_id="s-open", coding=True, attempt=3, cwd=str(proj))
+            self.assertEqual(res_cb, {})
+
+            # 3. Blocked escalation allows exit
+            contract_file.write_text(
+                json.dumps({"issue": "T-1", "status": "blocked", "checks": {"tests": False}, "ensures": []}),
+                encoding="utf-8",
+            )
+            res_blocked = root_plugin._pre_verify(session_id="s-blk", coding=True, attempt=0, cwd=str(proj))
+            self.assertEqual(res_blocked, {})
+
+            # 4. Done contract with non-empty open_goals blocks
+            contract_file.write_text(
+                json.dumps({"issue": "T-1", "status": "done", "open_goals": ["verify edge"], "checks": {"tests": True}, "ensures": []}),
+                encoding="utf-8",
+            )
+            res_goals = root_plugin._pre_verify(session_id="s-goals", coding=True, attempt=0, cwd=str(proj))
+            self.assertEqual(res_goals["action"], "continue")
+            self.assertIn("open_goals", res_goals["message"])
+
+            # 5. Done contract with passing ensures allows
+            contract_file.write_text(
+                json.dumps({
+                    "issue": "T-1",
+                    "status": "done",
+                    "open_goals": [],
+                    "checks": {"tests": True},
+                    "ensures": [{"name": "ok", "cmd": f'"{sys.executable}" -c "print(1)"', "expect_exit": 0, "timeout_secs": 5}],
+                }),
+                encoding="utf-8",
+            )
+            res_ok = root_plugin._pre_verify(session_id="s-ok", coding=True, attempt=0, cwd=str(proj))
+            self.assertEqual(res_ok, {})
+
+            # 6. Done contract with failing ensures blocks
+            contract_file.write_text(
+                json.dumps({
+                    "issue": "T-1",
+                    "status": "done",
+                    "open_goals": [],
+                    "checks": {"tests": True},
+                    "ensures": [{"name": "fail", "cmd": f'"{sys.executable}" -c "import sys; sys.exit(1)"', "expect_exit": 0, "timeout_secs": 5}],
+                }),
+                encoding="utf-8",
+            )
+            res_fail = root_plugin._pre_verify(session_id="s-fail", coding=True, attempt=0, cwd=str(proj))
+            self.assertEqual(res_fail["action"], "continue")
+            self.assertIn("ensures check failed", res_fail["message"])
+        finally:
+            if saved_state_env is None:
+                os.environ.pop("OPEN_RATTLE_STATE_DIR", None)
+            else:
+                os.environ["OPEN_RATTLE_STATE_DIR"] = saved_state_env
 
 
 if __name__ == "__main__":

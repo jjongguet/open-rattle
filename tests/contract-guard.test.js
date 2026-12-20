@@ -897,6 +897,22 @@ test('catches live-captured Codex, OmO, and Copilot payloads without stacking de
     assert.equal(copilotPatch.action, 'deny');
     assert.ok(copilotPatch.findings.some((f) => f.id === 'test-skip'));
 
+    // OpenCode 1.19.6 edit camelCase oldString / newString
+    const opencodeEdit = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'edit',
+        tool_input: {
+          filePath: filePath,
+          oldString: 'test(',
+          newString: `test${SKIP_TOKEN}(`,
+        },
+      },
+      'strict'
+    );
+    assert.equal(opencodeEdit.action, 'deny');
+    assert.ok(opencodeEdit.findings.some((f) => f.id === 'test-skip'));
+
     // Genuine test deletion still emits deleted-test-case
     const realDelete = evaluatePreTool(
       makeEdit(dir, filePath, 'test("a", () => {});', ''),

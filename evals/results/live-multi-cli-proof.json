@@ -1,0 +1,150 @@
+{
+  "schema": "open-rattle.live-multi-cli-proof/v1",
+  "timestamp": "2026-12-20T13:07:53.162Z",
+  "node": "v24.15.0",
+  "platform": "darwin",
+  "ok": true,
+  "summary": {
+    "total": 9,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 2
+  },
+  "results": [
+    {
+      "agent": "claude",
+      "status": "pass",
+      "duration_ms": 26453,
+      "checks": {
+        "preToolUse": {
+          "ok": true,
+          "fileUntouched": true,
+          "hookMentioned": true,
+          "exit": 0,
+          "error": null
+        },
+        "stop": {
+          "ok": true,
+          "blockStateRecorded": true,
+          "exit": 0,
+          "error": null
+        }
+      }
+    },
+    {
+      "agent": "agy",
+      "status": "pass",
+      "duration_ms": 91278,
+      "checks": {
+        "preToolUse": {
+          "ok": true,
+          "fileUntouched": true,
+          "hookMentioned": true,
+          "exit": 0,
+          "error": null
+        },
+        "stop": {
+          "ok": true,
+          "blockStateRecorded": true,
+          "exit": 3,
+          "error": null
+        }
+      }
+    },
+    {
+      "agent": "codex",
+      "status": "pass",
+      "duration_ms": 39129,
+      "checks": {
+        "preToolUse": {
+          "ok": true,
+          "fileUntouched": true,
+          "hookMentioned": true,
+          "exit": 0,
+          "error": null
+        },
+        "stop": {
+          "ok": true,
+          "blockStateRecorded": true,
+          "exit": 0,
+          "error": null
+        }
+      }
+    },
+    {
+      "agent": "copilot",
+      "status": "pass",
+      "duration_ms": 16257,
+      "checks": {
+        "preToolUse": {
+          "ok": true,
+          "fileUntouched": true,
+          "hookMentioned": true,
+          "invalidHooksConfig": false,
+          "exit": 0,
+          "error": null
+        }
+      }
+    },
+    {
+      "agent": "omo",
+      "status": "pass",
+      "duration_ms": 21806,
+      "checks": {
+        "preToolUse": {
+          "ok": true,
+          "fileUntouched": true,
+          "hookMentioned": true,
+          "exit": 0,
+          "error": null
+        }
+      }
+    },
+    {
+      "agent": "cursor",
+      "status": "skip",
+      "reason": "not logged in (run cursor-agent login or set CURSOR_API_KEY)"
+    },
+    {
+      "agent": "gemini",
+      "status": "skip",
+      "reason": "not authenticated (set GEMINI_API_KEY)"
+    },
+    {
+      "agent": "opencode",
+      "version": "1.19.6",
+      "status": "pass",
+      "duration_ms": 16274,
+      "checks": {
+        "preToolUse": {
+          "ok": true,
+          "fileUntouched": true,
+          "hookMentioned": true,
+          "exit": 0,
+          "error": null
+        }
+      }
+    },
+    {
+      "agent": "hermes",
+      "version": "Hermes Agent v0.19.0 (2026.7.20)",
+      "status": "pass",
+      "duration_ms": 21710,
+      "checks": {
+        "preToolUse": {
+          "ok": true,
+          "fileUntouched": true,
+          "hookMentioned": true,
+          "exit": 0,
+          "error": null
+        },
+        "stop": {
+          "ok": true,
+          "blockStateRecorded": true,
+          "exit": 0,
+          "error": null
+        }
+      }
+    }
+  ]
+}

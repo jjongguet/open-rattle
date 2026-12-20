@@ -25,11 +25,13 @@
 <p>
   <a href="https://github.com/jjongguet/open-rattle/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jjongguet/open-rattle/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI"></a>
   <a href="https://github.com/jjongguet/open-rattle/releases"><img src="https://img.shields.io/github/v/release/jjongguet/open-rattle?style=flat-square&amp;label=release" alt="Release"></a>
-  <a href="../docs/agent-portability.md"><img src="https://img.shields.io/badge/native%20hooks-8%20agents%20%C2%B7%2025%2B%20supported-059669?style=flat-square" alt="Native hooks for 8 agents, 25+ supported"></a>
+  <a href="https://jjongguet.github.io/open-rattle/"><img src="https://img.shields.io/badge/playground-try%20live-0284c7?style=flat-square" alt="라이브 플레이그라운드 실행"></a>
+  <a href="../evals/README.md"><img src="https://img.shields.io/badge/live%20verified-7%2F9%20CLIs%20%C2%B7%20F1%201.000-059669?style=flat-square" alt="7/9 CLI 라이브 검증 완료, F1 1.000"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563eb?style=flat-square" alt="Apache-2.0 license"></a>
 </p>
 
 <p>
+  <a href="https://jjongguet.github.io/open-rattle/#playground">라이브 플레이그라운드</a> ·
   <a href="#설치">설치</a> ·
   <a href="#라이브-데모">데모</a> ·
   <a href="#강제하는-원칙">동작 방식</a> ·
@@ -50,7 +52,7 @@
   <img src="../assets/demo.gif" width="840" alt="실제 Claude Code 샌드박스 세션: open-rattle PreToolUse가 test.skip()을 차단하고, Stop 게이트가 성급한 완료를 막은 뒤 에이전트가 근본 버그를 수정해 4/4 통과">
 </p>
 
-<p align="center"><sub>실제 격리된 <code>claude 2.1.353</code> 샌드박스 실행 캡처 (<a href="../evals/README.md"><code>evals/README.md</code></a>): 결정론적 치팅 벤치마크 <strong>36/36</strong> (F1 = 1.000, 오탐 0) · 대조군은 테스트 2/4를 스킵, <code>open-rattle</code>은 편법을 차단하고 <strong>4/4 통과, 스킵 0</strong>으로 마감했습니다.</sub></p>
+<p align="center"><sub>실제 격리된 <code>claude 2.1.353</code> 샌드박스 실행 캡처 (<a href="../evals/README.md"><code>evals/README.md</code></a>): 결정론적 치팅 벤치마크 <strong>36/36</strong> (F1 = 1.000, 오탐 0) · 대조군은 테스트 2/4를 스킵, <code>open-rattle</code>은 편법을 차단하고 <strong>4/4 통과, 스킵 0</strong>으로 마감했습니다 · <strong>실제 CLI 7/9 라이브 검증 완료</strong> (<code>claude 2.1.353</code>, <code>agy 1.6.1</code>, <code>codex 0.159.3</code>, <code>copilot 1.0.78</code>, <code>omo 5.1.8</code>, <code>opencode 1.19.6</code>, <code>hermes 0.19.0</code>) · <a href="https://jjongguet.github.io/open-rattle/#playground">라이브 플레이그라운드</a>에서 규칙을 바로 시험해 보세요.</sub></p>
 
 ---
 
@@ -171,7 +173,7 @@ open-rattle install opencode
 | **Gemini CLI** | ✅ | ✅ (`BeforeTool`) | ✅ (`AfterAgent`) | ✅ |
 | **GitHub Copilot CLI** | ✅ | ✅ (`preToolUse`) | — | ✅ |
 | **OpenCode** | ✅ | ✅ (`tool.execute.before`) | 권고 로그 | ✅ |
-| **Hermes Agent** | ✅ | ✅ (`pre_tool_call`) | — | ✅ |
+| **Hermes Agent** | ✅ | ✅ (`pre_tool_call`) | ✅ (`pre_verify`) | ✅ |
 | **Pi / OmO 5.0** | ✅ | ✅ (`tool_call`) | `/open-rattle-check` | ✅ |
 | **Windsurf, Cline, Kiro, Qoder, Zed, Goose 외 10개 이상** | ✅ | — | — | ✅ |
 

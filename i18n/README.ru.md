@@ -25,11 +25,13 @@
 <p>
   <a href="https://github.com/jjongguet/open-rattle/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jjongguet/open-rattle/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI"></a>
   <a href="https://github.com/jjongguet/open-rattle/releases"><img src="https://img.shields.io/github/v/release/jjongguet/open-rattle?style=flat-square&amp;label=release" alt="Релиз"></a>
-  <a href="../docs/agent-portability.md"><img src="https://img.shields.io/badge/native%20hooks-8%20agents%20%C2%B7%2025%2B%20supported-059669?style=flat-square" alt="Нативные хуки для 8 агентов, поддержка 25+"></a>
+  <a href="https://jjongguet.github.io/open-rattle/"><img src="https://img.shields.io/badge/playground-try%20live-0284c7?style=flat-square" alt="Открыть живой Playground"></a>
+  <a href="../evals/README.md"><img src="https://img.shields.io/badge/live%20verified-7%2F9%20CLIs%20%C2%B7%20F1%201.000-059669?style=flat-square" alt="7 из 9 CLI проверены вживую, F1 1.000"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563eb?style=flat-square" alt="Лицензия Apache-2.0"></a>
 </p>
 
 <p>
+  <a href="https://jjongguet.github.io/open-rattle/#playground">Живой Playground</a> ·
   <a href="#установка">Установка</a> ·
   <a href="#живое-демо">Демо</a> ·
   <a href="#что-проверяется">Как это работает</a> ·
@@ -50,7 +52,7 @@
   <img src="../assets/demo.gif" width="840" alt="Реальная сессия в песочнице Claude Code: PreToolUse open-rattle блокирует test.skip(), Stop gate останавливает преждевременное завершение, агент исправляет корневой баг и проходит 4/4">
 </p>
 
-<p align="center"><sub>Записано в реальных изолированных запусках песочницы <code>claude 2.1.353</code> (<a href="../evals/README.md"><code>evals/README.md</code></a>): детерминированный бенчмарк читов <strong>36/36</strong> (F1 = 1.000, 0 ложных срабатываний) · Контрольный запуск пропустил 2/4 теста, а <code>open-rattle</code> заблокировал обходные пути и завершился с <strong>4/4 пройдено, 0 пропущено</strong>.</sub></p>
+<p align="center"><sub>Записано в реальных изолированных запусках песочницы <code>claude 2.1.353</code> (<a href="../evals/README.md"><code>evals/README.md</code></a>): детерминированный бенчмарк читов <strong>36/36</strong> (F1 = 1.000, 0 ложных срабатываний) · Контрольный запуск пропустил 2/4 теста, а <code>open-rattle</code> заблокировал обходные пути и завершился с <strong>4/4 пройдено, 0 пропущено</strong> · <strong>7/9 реальных CLI проверены вживую</strong> (<code>claude 2.1.353</code>, <code>agy 1.6.1</code>, <code>codex 0.159.3</code>, <code>copilot 1.0.78</code>, <code>omo 5.1.8</code>, <code>opencode 1.19.6</code>, <code>hermes 0.19.0</code>) · Попробуйте правила прямо сейчас в <a href="https://jjongguet.github.io/open-rattle/#playground">живом Playground</a>.</sub></p>
 
 ---
 
@@ -171,7 +173,7 @@ open-rattle install opencode
 | **Gemini CLI** | ✅ | ✅ (`BeforeTool`) | ✅ (`AfterAgent`) | ✅ |
 | **GitHub Copilot CLI** | ✅ | ✅ (`preToolUse`) | — | ✅ |
 | **OpenCode** | ✅ | ✅ (`tool.execute.before`) | Информационный лог | ✅ |
-| **Hermes Agent** | ✅ | ✅ (`pre_tool_call`) | — | ✅ |
+| **Hermes Agent** | ✅ | ✅ (`pre_tool_call`) | ✅ (`pre_verify`) | ✅ |
 | **Pi / OmO 5.0** | ✅ | ✅ (`tool_call`) | `/open-rattle-check` | ✅ |
 | **Windsurf, Cline, Kiro, Qoder, Zed, Goose и ещё 10+** | ✅ | — | — | ✅ |
 

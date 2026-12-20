@@ -2,11 +2,34 @@
   "hooks": {
     "SessionStart": [
       {
+        "matcher": "startup|resume|clear|compact",
         "hooks": [
           {
             "type": "command",
             "command": "node ./hooks/rattle-activate.js --host gemini",
-            "timeout": 15
+            "timeout": 15000
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/rattle-mode-tracker.js --host gemini",
+            "timeout": 15000
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/rattle-subagent.js --host gemini",
+            "timeout": 15000
           }
         ]
       }
@@ -18,7 +41,7 @@
           {
             "type": "command",
             "command": "node ./hooks/rattle-contract-guard.js --host gemini",
-            "timeout": 8
+            "timeout": 8000
           }
         ]
       }
@@ -29,7 +52,7 @@
           {
             "type": "command",
             "command": "node ./hooks/rattle-ensures.js --host gemini",
-            "timeout": 25
+            "timeout": 25000
           }
         ]
       }

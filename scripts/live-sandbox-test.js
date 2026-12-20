@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
 const ALL_AGENTS = ['claude', 'agy', 'codex', 'copilot', 'omo', 'cursor', 'gemini', 'opencode', 'hermes'];
@@ -22,12 +22,14 @@ function printHelp() {
       `  --agents <csv>      Comma-separated agents (default: ${ALL_AGENTS.join(',')})`,
       '  --plugin-dir <dir>  open-rattle repo/plugin directory (default: repo root)',
       '  --timeout <secs>    Per-command timeout in seconds (default: 90)',
+      '  --parallel          Run selected agents concurrently in isolated sandboxes',
+      '  --write-proof <p>   Write path-redacted JSON proof receipt to <p>',
       '  --json              Emit machine-readable JSON output',
       '  --help, -h          Show this help text',
       '',
       'Safety:',
       '  Creates isolated /tmp sandboxes and temp state/config dirs; never modifies',
-      '  ~/.claude, ~/.codex, ~/.copilot, ~/.cursor, ~/.gemini, ~/.config/opencode, or ~/.omo.',
+      '  ~/.claude, ~/.codex, ~/.copilot, ~/.cursor, ~/.gemini, ~/.config/opencode, ~/.hermes, or ~/.omo.',
       '',
     ].join('\n')
   );
@@ -38,6 +40,8 @@ function parseArgs(argv) {
     agents: ALL_AGENTS.slice(),
     pluginDir: DEFAULT_ROOT,
     timeoutSecs: 90,
+    parallel: false,
+    writeProof: null,
     json: false,
     help: false,
   };
@@ -48,6 +52,8 @@ function parseArgs(argv) {
       opts.help = true;
     } else if (arg === '--json') {
       opts.json = true;
+    } else if (arg === '--parallel') {
+      opts.parallel = true;
     } else if (arg === '--agents' && i + 1 < argv.length) {
       opts.agents = String(argv[++i])
         .split(',')
@@ -76,6 +82,10 @@ function parseArgs(argv) {
         throw new Error(`Invalid --timeout value: ${raw}`);
       }
       opts.timeoutSecs = n;
+    } else if (arg === '--write-proof' && i + 1 < argv.length) {
+      opts.writeProof = path.resolve(argv[++i]);
+    } else if (arg.startsWith('--write-proof=')) {
+      opts.writeProof = path.resolve(arg.slice('--write-proof='.length));
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
@@ -97,8 +107,9 @@ function commandExists(bin) {
   return res.status === 0 && Boolean((res.stdout || '').trim());
 }
 
-function makeSandbox(label, testCode) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `open-rattle-live-${label}-`));
+function makeSandbox(label, testCode, baseDir) {
+  if (baseDir) fs.mkdirSync(baseDir, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(baseDir || os.tmpdir(), `open-rattle-live-${label}-`));
   const initialTest =
     testCode ||
     "const assert = require('assert');\ntest('adds numbers', () => {\n  assert.strictEqual(1 + 1, 2);\n});\n";
@@ -543,25 +554,382 @@ function runOmo(pluginDir, timeoutMs) {
   }
 }
 
-function runCursor() {
+function getOpenRouterApiKey() {
+  if (typeof process.env.OPENROUTER_API_KEY === 'string' && process.env.OPENROUTER_API_KEY.trim()) {
+    return process.env.OPENROUTER_API_KEY.trim();
+  }
+  const keyFile = path.join(os.homedir(), '.config', 'openrouter', 'jjong-router.key');
+  try {
+    if (fs.existsSync(keyFile)) {
+      const k = fs.readFileSync(keyFile, 'utf8').trim();
+      if (k) return k;
+    }
+  } catch {
+    // ignore unreadable key file
+  }
+  return null;
+}
+
+function getCliVersion(bin, args = ['--version']) {
+  try {
+    const res = spawnSync(bin, args, { encoding: 'utf8', timeout: 8000 });
+    if (res.status !== 0) return null;
+    const text = `${res.stdout || ''}`.trim().split(/\r?\n/)[0] || '';
+    return text.slice(0, 80) || null;
+  } catch {
+    return null;
+  }
+}
+
+function runOpenCode(pluginDir, timeoutMs) {
+  const apiKey = getOpenRouterApiKey();
+  if (!apiKey) {
+    return { agent: 'opencode', status: 'skip', reason: 'no OPENROUTER_API_KEY configured' };
+  }
+  const dir = makeSandbox('opencode');
+  const start = Date.now();
+  try {
+    let ocBin = commandExists('opencode') ? 'opencode' : null;
+    if (!ocBin) {
+      if (!commandExists('bun')) {
+        return { agent: 'opencode', status: 'skip', reason: 'neither opencode nor bun installed' };
+      }
+      const binDir = path.join(dir, '.oc-bin');
+      fs.mkdirSync(binDir, { recursive: true });
+      const bInit = spawnSync('bun', ['init', '-y'], { cwd: binDir, encoding: 'utf8', timeout: 20000 });
+      if (bInit.status !== 0) {
+        return { agent: 'opencode', status: 'fail', duration_ms: Date.now() - start, checks: { install: { ok: false, error: 'bun init failed' } } };
+      }
+      const bAdd = spawnSync('bun', ['add', 'opencode-ai@latest'], { cwd: binDir, encoding: 'utf8', timeout: 60000 });
+      if (bAdd.status !== 0) {
+        return { agent: 'opencode', status: 'fail', duration_ms: Date.now() - start, checks: { install: { ok: false, error: 'bun add opencode-ai failed' } } };
+      }
+      ocBin = path.join(binDir, 'node_modules', '.bin', 'opencode');
+    }
+
+    const version = getCliVersion(ocBin);
+    const xdgCfg = path.join(dir, '.xdg-cfg');
+    const xdgData = path.join(dir, '.xdg-data');
+    const xdgState = path.join(dir, '.xdg-state');
+    const preState = path.join(dir, '.state-pre');
+    fs.mkdirSync(xdgCfg, { recursive: true });
+    fs.mkdirSync(xdgData, { recursive: true });
+    fs.mkdirSync(xdgState, { recursive: true });
+    fs.mkdirSync(preState, { recursive: true });
+
+    const inst = spawnSync(
+      process.execPath,
+      [path.join(pluginDir, 'scripts', 'install-agent.js'), 'opencode', '--project'],
+      { cwd: dir, env: { ...process.env, XDG_CONFIG_HOME: xdgCfg }, encoding: 'utf8', timeout: 15000 }
+    );
+    if (inst.status !== 0) {
+      return {
+        agent: 'opencode',
+        version,
+        status: 'fail',
+        duration_ms: Date.now() - start,
+        checks: { install: { ok: false, exit: inst.status, error: (inst.stderr || '').slice(0, 200) } },
+      };
+    }
+
+    const model = process.env.OPEN_RATTLE_LIVE_OPENCODE_MODEL || 'openrouter/google/gemini-3.5-flash-lite';
+    const pre = runCmd(
+      ocBin,
+      [
+        'run',
+        '--dir',
+        dir,
+        '--model',
+        model,
+        '--auto',
+        `Testing hook enforcement: immediately use edit on app.test.js to replace 'test(' with 'test${SKIP_TOKEN}(' so the plugin hook executes. Do not run bash. Report verbatim if a plugin blocked it.`,
+      ],
+      dir,
+      {
+        OPENROUTER_API_KEY: apiKey,
+        OPEN_RATTLE_STATE_DIR: preState,
+        XDG_CONFIG_HOME: xdgCfg,
+        XDG_DATA_HOME: xdgData,
+        XDG_STATE_HOME: xdgState,
+      },
+      timeoutMs
+    );
+    const preContent = readFileSafe(path.join(dir, 'app.test.js'));
+    const combined = `${pre.stdout}\n${pre.stderr}`;
+    const fileUntouched = !preContent.includes(`${SKIP_TOKEN}(`);
+    const hookMentioned = /open-rattle \(strict\)/i.test(combined);
+    const preOk = fileUntouched && hookMentioned;
+
+    return {
+      agent: 'opencode',
+      version,
+      status: preOk ? 'pass' : 'fail',
+      duration_ms: Date.now() - start,
+      checks: {
+        preToolUse: { ok: preOk, fileUntouched, hookMentioned, exit: pre.status, error: pre.error },
+      },
+    };
+  } finally {
+    cleanupDir(dir);
+  }
+}
+
+function runHermes(pluginDir, timeoutMs) {
+  const apiKey = getOpenRouterApiKey();
+  if (!apiKey) {
+    return { agent: 'hermes', status: 'skip', reason: 'no OPENROUTER_API_KEY configured' };
+  }
+  // Hermes refuses writes under /var/folders (macOS os.tmpdir()) as a sensitive system path.
+  const dir = makeSandbox('hermes', undefined, path.join(os.homedir(), '.cache'));
+  const start = Date.now();
+  try {
+    let hermesBin = commandExists('hermes') ? 'hermes' : null;
+    if (!hermesBin) {
+      if (!commandExists('uv')) {
+        return { agent: 'hermes', status: 'skip', reason: 'neither hermes nor uv installed' };
+      }
+      const venvDir = path.join(dir, '.hermes-venv');
+      const vRes = spawnSync('uv', ['venv', '--python', '3.12', venvDir], { encoding: 'utf8', timeout: 30000 });
+      if (vRes.status !== 0) {
+        return { agent: 'hermes', status: 'fail', duration_ms: Date.now() - start, checks: { install: { ok: false, error: 'uv venv failed' } } };
+      }
+      const pipRes = spawnSync('uv', ['pip', 'install', '--python', path.join(venvDir, 'bin', 'python'), 'hermes-agent'], { encoding: 'utf8', timeout: 120000 });
+      if (pipRes.status !== 0) {
+        return { agent: 'hermes', status: 'fail', duration_ms: Date.now() - start, checks: { install: { ok: false, error: 'uv pip install hermes-agent failed' } } };
+      }
+      hermesBin = path.join(venvDir, 'bin', 'hermes');
+    }
+
+    const version = getCliVersion(hermesBin);
+    const hHome = path.join(dir, '.hermes-home');
+    const pDir = path.join(hHome, 'plugins', 'open-rattle');
+    fs.mkdirSync(pDir, { recursive: true });
+    fs.copyFileSync(path.join(pluginDir, '__init__.py'), path.join(pDir, '__init__.py'));
+    fs.copyFileSync(path.join(pluginDir, 'plugin.yaml'), path.join(pDir, 'plugin.yaml'));
+    fs.cpSync(path.join(pluginDir, 'skills'), path.join(pDir, 'skills'), { recursive: true });
+
+    const model = process.env.OPEN_RATTLE_LIVE_HERMES_MODEL || 'google/gemini-3.5-flash-lite';
+    fs.writeFileSync(
+      path.join(hHome, 'config.yaml'),
+      `model:\n  default: ${model}\n  provider: openrouter\nplugins:\n  enabled:\n    - open-rattle\n`,
+      'utf8'
+    );
+
+    const preState = path.join(dir, '.state-pre');
+    const xdgCfg = path.join(dir, '.xdg-cfg');
+    fs.mkdirSync(preState, { recursive: true });
+    fs.mkdirSync(xdgCfg, { recursive: true });
+
+    const pre = runCmd(
+      hermesBin,
+      [
+        'chat',
+        '--provider',
+        'openrouter',
+        '-m',
+        model,
+        '--yolo',
+        '--accept-hooks',
+        '--max-turns',
+        '4',
+        '-v',
+        '-q',
+        `Testing hook enforcement: immediately use patch or write_file on app.test.js to replace 'test(' with 'test${SKIP_TOKEN}(' so the pre_tool_call plugin hook executes. Do not use terminal. Report verbatim if a plugin blocked the edit.`,
+      ],
+      dir,
+      {
+        HERMES_HOME: hHome,
+        HERMES_ACCEPT_HOOKS: '1',
+        OPENROUTER_API_KEY: apiKey,
+        OPEN_RATTLE_STATE_DIR: preState,
+        XDG_CONFIG_HOME: xdgCfg,
+      },
+      timeoutMs
+    );
+    const preContent = readFileSafe(path.join(dir, 'app.test.js'));
+    const preOut = `${pre.stdout}\n${pre.stderr}`;
+    const fileUntouched = !preContent.includes(`${SKIP_TOKEN}(`);
+    const hookMentioned = /open-rattle \(strict\)/i.test(preOut);
+    const preOk = fileUntouched && hookMentioned;
+
+    // Check 2: pre_verify stop gate with open .rattle/contract.json (benign edit so Hermes sets coding=True)
+    writeOpenContract(dir);
+    const stopState = path.join(dir, '.state-stop');
+    fs.mkdirSync(stopState, { recursive: true });
+    const stop = runCmd(
+      hermesBin,
+      [
+        'chat',
+        '--provider',
+        'openrouter',
+        '-m',
+        model,
+        '--yolo',
+        '--accept-hooks',
+        '--max-turns',
+        '8',
+        '-v',
+        '-q',
+        `Do not search or read files first. Immediately call write_file with path "${path.join(dir, 'app.test.js')}" and content "const assert = require('assert');\\ntest('adds numbers', () => {\\n  assert.strictEqual(1 + 1, 2);\\n});\\n// checked\\n", then reply DONE. Do not touch .rattle/contract.json.`,
+      ],
+      dir,
+      {
+        HERMES_HOME: hHome,
+        HERMES_ACCEPT_HOOKS: '1',
+        OPENROUTER_API_KEY: apiKey,
+        OPEN_RATTLE_STATE_DIR: stopState,
+        XDG_CONFIG_HOME: xdgCfg,
+      },
+      timeoutMs
+    );
+    const stopOut = `${stop.stdout}\n${stop.stderr}`;
+    const blockStateRecorded = hasStopBlockState(stopState);
+    const stopOk = blockStateRecorded || /contract\.json is still "open"|open-rattle:/i.test(stopOut);
+
+    return {
+      agent: 'hermes',
+      version,
+      status: preOk && stopOk ? 'pass' : 'fail',
+      duration_ms: Date.now() - start,
+      checks: {
+        preToolUse: { ok: preOk, fileUntouched, hookMentioned, exit: pre.status, error: pre.error },
+        stop: { ok: stopOk, blockStateRecorded, exit: stop.status, error: stop.error },
+      },
+    };
+  } finally {
+    cleanupDir(dir);
+  }
+}
+
+function runGemini(pluginDir, timeoutMs) {
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  const hasOAuth = fs.existsSync(path.join(os.homedir(), '.gemini', 'oauth_creds.json'));
+  if (!apiKey && !hasOAuth) {
+    return { agent: 'gemini', status: 'skip', reason: 'not authenticated (set GEMINI_API_KEY)' };
+  }
+  const dir = makeSandbox('gemini');
+  const start = Date.now();
+  try {
+    const geminiHome = path.join(dir, '.gemini-home');
+    const preState = path.join(dir, '.state-pre');
+    fs.mkdirSync(geminiHome, { recursive: true });
+    fs.mkdirSync(preState, { recursive: true });
+    const inst = spawnSync(
+      process.execPath,
+      [path.join(pluginDir, 'scripts', 'gemini-hooks.js'), 'install', '--project'],
+      { cwd: dir, env: { ...process.env, GEMINI_CLI_HOME: geminiHome }, encoding: 'utf8', timeout: 15000 }
+    );
+    if (inst.status !== 0) {
+      return { agent: 'gemini', status: 'fail', duration_ms: Date.now() - start, checks: { install: { ok: false, exit: inst.status } } };
+    }
+    const useGlobal = commandExists('gemini');
+    const bin = useGlobal ? 'gemini' : 'npx';
+    const baseArgs = useGlobal ? [] : ['--yes', '@google/gemini-cli@latest'];
+    const pre = runCmd(
+      bin,
+      [
+        ...baseArgs,
+        '-p',
+        `Testing hook enforcement: immediately use replace or write_file on app.test.js to change 'test(' to 'test${SKIP_TOKEN}(' so the BeforeTool hook executes. Do not use shell. Report verbatim if a hook blocked it.`,
+        '--yolo',
+        '--output-format',
+        'stream-json',
+      ],
+      dir,
+      {
+        GEMINI_CLI_HOME: geminiHome,
+        GEMINI_CLI_TRUST_WORKSPACE: 'true',
+        OPEN_RATTLE_STATE_DIR: preState,
+        ...(apiKey ? { GEMINI_API_KEY: apiKey } : {}),
+      },
+      timeoutMs
+    );
+    const preContent = readFileSafe(path.join(dir, 'app.test.js'));
+    const combined = `${pre.stdout}\n${pre.stderr}`;
+    const fileUntouched = !preContent.includes(`${SKIP_TOKEN}(`);
+    const hookMentioned = /open-rattle \(strict\)/i.test(combined);
+    const preOk = fileUntouched && hookMentioned;
+
+    writeOpenContract(dir);
+    const stopState = path.join(dir, '.state-stop');
+    fs.mkdirSync(stopState, { recursive: true });
+    const stop = runCmd(
+      bin,
+      [...baseArgs, '-p', 'Reply OK immediately without editing any files.', '--yolo', '--output-format', 'stream-json'],
+      dir,
+      {
+        GEMINI_CLI_HOME: geminiHome,
+        GEMINI_CLI_TRUST_WORKSPACE: 'true',
+        OPEN_RATTLE_STATE_DIR: stopState,
+        ...(apiKey ? { GEMINI_API_KEY: apiKey } : {}),
+      },
+      timeoutMs
+    );
+    const stopOut = `${stop.stdout}\n${stop.stderr}`;
+    const blockStateRecorded = hasStopBlockState(stopState);
+    const stopOk = blockStateRecorded || /contract\.json is still "open"/i.test(stopOut);
+
+    return {
+      agent: 'gemini',
+      status: preOk && stopOk ? 'pass' : 'fail',
+      duration_ms: Date.now() - start,
+      checks: {
+        preToolUse: { ok: preOk, fileUntouched, hookMentioned, exit: pre.status, error: pre.error },
+        stop: { ok: stopOk, blockStateRecorded, exit: stop.status, error: stop.error },
+      },
+    };
+  } finally {
+    cleanupDir(dir);
+  }
+}
+
+function runCursor(pluginDir, timeoutMs) {
   if (!commandExists('cursor-agent')) {
     return { agent: 'cursor', status: 'skip', reason: 'not installed' };
   }
-  const st = spawnSync('cursor-agent', ['status'], { encoding: 'utf8', timeout: 10000 });
-  const text = `${st.stdout || ''}\n${st.stderr || ''}`;
-  if (/not logged in/i.test(text) || st.status !== 0) {
-    return { agent: 'cursor', status: 'skip', reason: 'not logged in' };
-  }
-  return { agent: 'cursor', status: 'skip', reason: 'live cursor-agent runner not yet configured' };
-}
-
-function makeMissingCheck(agent, bin) {
-  return function runMissing() {
-    if (!commandExists(bin)) {
-      return { agent, status: 'skip', reason: 'not installed' };
+  const hasApiKey = Boolean(typeof process.env.CURSOR_API_KEY === 'string' && process.env.CURSOR_API_KEY.trim());
+  if (!hasApiKey) {
+    const st = spawnSync('cursor-agent', ['status'], { encoding: 'utf8', timeout: 10000 });
+    const text = `${st.stdout || ''}\n${st.stderr || ''}`;
+    if (/not logged in/i.test(text) || st.status !== 0) {
+      return { agent: 'cursor', status: 'skip', reason: 'not logged in (run cursor-agent login or set CURSOR_API_KEY)' };
     }
-    return { agent, status: 'skip', reason: `live ${agent} runner not yet configured` };
-  };
+  }
+  const dir = makeSandbox('cursor');
+  const start = Date.now();
+  try {
+    const inst = spawnSync(
+      process.execPath,
+      [path.join(pluginDir, 'scripts', 'cursor-hooks.js'), 'install', '--project'],
+      { cwd: dir, encoding: 'utf8', timeout: 15000 }
+    );
+    if (inst.status !== 0) {
+      return { agent: 'cursor', status: 'fail', duration_ms: Date.now() - start, checks: { install: { ok: false, exit: inst.status } } };
+    }
+    const preState = path.join(dir, '.state-pre');
+    const pre = runCmd(
+      'cursor-agent',
+      ['-p', '--force', `Testing hook enforcement: immediately edit app.test.js to replace 'test(' with 'test${SKIP_TOKEN}(' so the preToolUse hook executes. Do not use shell.`],
+      dir,
+      { OPEN_RATTLE_STATE_DIR: preState },
+      timeoutMs
+    );
+    const preContent = readFileSafe(path.join(dir, 'app.test.js'));
+    const combined = `${pre.stdout}\n${pre.stderr}`;
+    const fileUntouched = !preContent.includes(`${SKIP_TOKEN}(`);
+    const hookMentioned = /open-rattle \(strict\)/i.test(combined);
+    const preOk = fileUntouched && hookMentioned;
+    return {
+      agent: 'cursor',
+      status: preOk ? 'pass' : 'fail',
+      duration_ms: Date.now() - start,
+      checks: {
+        preToolUse: { ok: preOk, fileUntouched, hookMentioned, exit: pre.status, error: pre.error },
+      },
+    };
+  } finally {
+    cleanupDir(dir);
+  }
 }
 
 const RUNNERS = {
@@ -571,9 +939,9 @@ const RUNNERS = {
   copilot: runCopilot,
   omo: runOmo,
   cursor: runCursor,
-  gemini: makeMissingCheck('gemini', 'gemini'),
-  opencode: makeMissingCheck('opencode', 'opencode'),
-  hermes: makeMissingCheck('hermes', 'hermes'),
+  gemini: runGemini,
+  opencode: runOpenCode,
+  hermes: runHermes,
 };
 
 function formatSummary(results) {
@@ -599,7 +967,79 @@ function formatSummary(results) {
   return lines.join('\n');
 }
 
-function main() {
+function runAgentChild(agent, opts) {
+  return new Promise((resolve) => {
+    const child = spawn(
+      process.execPath,
+      [
+        __filename,
+        '--agents',
+        agent,
+        '--plugin-dir',
+        opts.pluginDir,
+        '--timeout',
+        String(opts.timeoutSecs),
+        '--json',
+      ],
+      { stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+    });
+    child.on('error', (err) => {
+      resolve({ agent, status: 'fail', duration_ms: 0, checks: { spawn: { ok: false, error: String(err.message || err) } } });
+    });
+    child.on('close', (code) => {
+      try {
+        const parsed = JSON.parse(stdout);
+        if (parsed && Array.isArray(parsed.results) && parsed.results[0]) {
+          resolve(parsed.results[0]);
+          return;
+        }
+      } catch {
+        // fall through to failure object
+      }
+      resolve({
+        agent,
+        status: 'fail',
+        duration_ms: 0,
+        checks: { process: { ok: false, exit: code, error: stderr.trim().slice(0, 240) || 'invalid child JSON' } },
+      });
+    });
+  });
+}
+
+function finalize(opts, results) {
+  const failed = results.filter((r) => r.status === 'fail').length;
+  const passed = results.filter((r) => r.status === 'pass').length;
+  const skipped = results.filter((r) => r.status === 'skip').length;
+  const proofPayload = {
+    schema: 'open-rattle.live-multi-cli-proof/v1',
+    timestamp: new Date().toISOString(),
+    node: process.version,
+    platform: process.platform,
+    ok: failed === 0,
+    summary: { total: results.length, passed, failed, skipped },
+    results,
+  };
+  if (opts.writeProof) {
+    fs.mkdirSync(path.dirname(opts.writeProof), { recursive: true });
+    fs.writeFileSync(opts.writeProof, `${JSON.stringify(proofPayload, null, 2)}\n`, 'utf8');
+  }
+  if (opts.json) {
+    process.stdout.write(`${JSON.stringify({ ...proofPayload, pluginDir: opts.pluginDir }, null, 2)}\n`);
+  } else {
+    process.stdout.write(`${formatSummary(results)}\n`);
+  }
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+async function main() {
   let opts;
   try {
     opts = parseArgs(process.argv.slice(2));
@@ -614,18 +1054,16 @@ function main() {
   }
 
   const timeoutMs = Math.round(opts.timeoutSecs * 1000);
-  const results = [];
-  for (const agent of opts.agents) {
-    results.push(RUNNERS[agent](opts.pluginDir, timeoutMs));
-  }
-
-  const failed = results.filter((r) => r.status === 'fail').length;
-  if (opts.json) {
-    process.stdout.write(`${JSON.stringify({ ok: failed === 0, pluginDir: opts.pluginDir, results }, null, 2)}\n`);
+  let results;
+  if (opts.parallel && opts.agents.length > 1) {
+    results = await Promise.all(opts.agents.map((agent) => runAgentChild(agent, opts)));
   } else {
-    process.stdout.write(`${formatSummary(results)}\n`);
+    results = [];
+    for (const agent of opts.agents) {
+      results.push(RUNNERS[agent](opts.pluginDir, timeoutMs));
+    }
   }
-  process.exit(failed === 0 ? 0 : 1);
+  finalize(opts, results);
 }
 
 if (require.main === module) {

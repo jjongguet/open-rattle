@@ -1,6 +1,6 @@
 # Agent Portability Matrix
 
-`open-rattle` (`0.2.0`) follows a single-source-of-truth (SSOT) adapter design: contract rules, the 5 pillars, modes, and anti-cheating invariants live once in [`AGENTS.md`](../AGENTS.md) and [`skills/`](../skills/open-rattle/SKILL.md), and every host artifact below is a thin manifest, rule copy, or bridge over that shared core.
+`open-rattle` (`0.2.1`) follows a single-source-of-truth (SSOT) adapter design: contract rules, the 5 pillars, modes, and anti-cheating invariants live once in [`AGENTS.md`](../AGENTS.md) and [`skills/`](../skills/open-rattle/SKILL.md), and every host artifact below is a thin manifest, rule copy, or bridge over that shared core.
 
 See [INSTALL.md](../INSTALL.md) for step-by-step setup and uninstall instructions, [README.md](../README.md) for the overview, and [threat-model.md](./threat-model.md) for honest enforcement boundaries.
 
@@ -12,9 +12,9 @@ Capabilities are split explicitly so you know what is enforced automatically by 
 | --- | :---: | :---: | :---: | :---: | --- |
 | **Claude Code** | ✅ | ✅ | ✅ | ✅ | Full plugin: `.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, `AGENTS.md`, optional `[RATTLE:*]` statusline badge (`hooks/rattle-statusline.{sh,ps1}`). |
 | **OpenAI Codex (CLI & Desktop)** | ✅ | ✅ (`Write`/`Edit`/`apply_patch`) | ✅ | ✅ | `.codex-plugin/`, `.agents/plugins/`, `hooks/claude-codex-hooks.json`, `skills/`, `AGENTS.md`. |
-| **OpenCode (V2 & V1)** | ✅ (`context`/`compaction`/`generate`) | ✅ (`tool.execute.before`: `patch`/`patchText`) | ✅ advisory (non-blocking log) | ✅ | `.opencode/`, `commands/`, `skills/`, `AGENTS.md`. Install via `open-rattle install opencode` (or `--project`) for a marked ESM re-export shim. `session.idle` logs advisory contract status without blocking host exit. |
+| **OpenCode (V2 & V1)** | ✅ (`context`/`compaction`/`generate`) | ✅ (`tool.execute.before`: `edit` `oldString`/`newString`, `patch`/`patchText`) | ✅ advisory (non-blocking log) | ✅ | `.opencode/`, `commands/`, `skills/`, `AGENTS.md`. Install via `open-rattle install opencode` (or `--project`) for a marked `.opencode/plugins/open-rattle.js` ESM re-export shim (auto-discovered by OpenCode 1.19+). `session.idle` logs advisory contract status without blocking host exit. |
 | **Oh-My-OpenCode (OmO 5.0) / Pi / `omp`** | ✅ (`session_compact` safe) | ✅ (`tool_call`: `block` in `strict`, `warn` in `full`) | — (`/open-rattle-check` manual command) | ✅ | Reuses `pi-extension/` (+ `skills/`, `AGENTS.md`). OpenCode-based OmO editions / `oh-my-opencode-slim` load `.opencode/plugins/` instead. |
-| **Hermes Agent** | ✅ (`Path` skill registration, `defaultMode` interop) | ✅ (`pre_tool_call`, pure Python stdlib) | — (CLI `open-rattle check`) | ✅ | Root `plugin.yaml` + `__init__.py` and `.hermes-plugin/` mirror; guard runs with zero Node.js dependency. |
+| **Hermes Agent** | ✅ (`Path` skill registration, `defaultMode` interop) | ✅ (`pre_tool_call`, `action: "block"`, pure Python stdlib) | ✅ (`pre_verify` stop/verification gate) | ✅ | Root `plugin.yaml` + `__init__.py` and `.hermes-plugin/` mirror; guard and `pre_verify` stop gate run with zero Node.js dependency. |
 | **Cursor** | ✅ | ✅ (`preToolUse`, JSON `permission: "deny"`) | ✅ (`./hooks/rattle-ensures.js` on `stop`) | ✅ | `.cursor-plugin/` marketplace manifest (relative `./hooks/*.js` paths), `adapters/rules/cursor/open-rattle.mdc`, `hooks/cursor-hooks.json`, `scripts/cursor-hooks.js`. |
 | **GitHub Copilot CLI** | ✅ | ✅ (`preToolUse`, JSON `permissionDecision: "deny"`) | — | ✅ | `.github/plugin/`, `hooks/copilot-hooks.json` (session/prompt injection + `preToolUse`), `commands/`, `skills/`. |
 | **Qoder** | ✅ | Subagent injection hook | — | ✅ | `.qoder-plugin/`, `hooks/qoder-hooks.json` (`UserPromptSubmit` + `task`/`Task` subagent injection), `adapters/rules/qoder/open-rattle.md`, `commands/`, `skills/`. |
@@ -23,7 +23,7 @@ Capabilities are split explicitly so you know what is enforced automatically by 
 | **Muse Code** | ✅ | — | — | ✅ | `.muse-plugin/plugin.json`, `.muse-plugin/marketplace.json`, `AGENTS.md`. |
 | **Kimi Code** | ✅ | — | — | ✅ | `.kimi-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |
 | **Kilo Code** | ✅ | — | — | ✅ | `.opencode/`, `skills/`, `AGENTS.md`. |
-| **Gemini CLI** | ✅ | ✅ (`BeforeTool`, via `open-rattle install gemini`) | ✅ (`AfterAgent`, via `open-rattle install gemini`) | ✅ | `gemini-extension.json`, `hooks/gemini-hooks.json`, `scripts/gemini-hooks.js`, `commands/`, `skills/`, `AGENTS.md` (no `hooks/hooks.json` — see note below). |
+| **Gemini CLI** | ✅ | ✅ (`BeforeTool`, via `open-rattle install gemini`) | ✅ (`AfterAgent`, via `open-rattle install gemini`) | ✅ | `gemini-extension.json`, `hooks/gemini-hooks.json` (ms timeouts: `8000–25000`, includes `BeforeAgent` & `SubagentStart`), `scripts/gemini-hooks.js`, `commands/`, `skills/`, `AGENTS.md` (no `hooks/hooks.json` — see note below). |
 | **Qwen Code** | ✅ | — | — | ✅ | `gemini-extension.json`, `skills/`, `AGENTS.md`. |
 | **Devin CLI** | ✅ | — | — | ✅ | `.devin-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |
 | **OpenClaw** | ✅ | — | — | ✅ | `.openclaw/skills/`, `AGENTS.md`. |
@@ -51,8 +51,8 @@ Capabilities are split explicitly so you know what is enforced automatically by 
 
 | Path | Role |
 | --- | --- |
-| `hooks/rattle-selftest.js` | Deterministic **30-scenario** self-test harness verifying anti-cheat guards (including `.iter().skip()` allow, deleted tests, weakened assertions, `apply_patch` via `patch`/`command`/`input`, Copilot `old_str`/`new_str`, OpenCode `patch`, `# noqa`, `t.SkipNow`, vacuous `or` assert), `Stop` re-execution (`open_goals` on `"done"`), and honest escalation (`open-rattle selftest`). |
-| `scripts/live-sandbox-test.js` | Isolated `/tmp` end-to-end live sandbox runner (`npm run test:live`) testing real installed agent CLIs (`claude`, `agy`, `codex`, `copilot`, `omo`) without modifying user home config dirs. |
+| `hooks/rattle-selftest.js` | Deterministic **32-scenario** self-test harness verifying anti-cheat guards (including `.iter().skip()` allow, deleted tests, weakened assertions, `apply_patch` via `patch`/`command`/`input`, Copilot `old_str`/`new_str`, OpenCode `edit` `oldString`/`newString` & `patch`, Hermes V4A `patch`, `# noqa`, `t.SkipNow`, vacuous `or` assert), `Stop` re-execution (`open_goals` on `"done"`), and honest escalation (`open-rattle selftest`). |
+| `scripts/live-sandbox-test.js` | Isolated `/tmp` end-to-end live sandbox runner (`npm run test:live`) testing real agent CLIs (**7/9 live verified**: `claude`, `agy`, `codex`, `copilot`, `omo`, `opencode`, `hermes`; auth-gated: `gemini`, `cursor`) without modifying user home config dirs. |
 | `scripts/pr-governance.js` / `scripts/discord-notify.js` | Trusted `main` `workflow_run` / `pull_request_review` gate (`owner-approval-gate`) and fail-open `#product-logs-open-rattle` Discord OSS alerts. |
 | `hooks/rattle-statusline.sh` / `hooks/rattle-statusline.ps1` | Cross-platform Claude Code statusline badge helpers printing `[RATTLE:<MODE>]`. |
 | `scripts/cursor-hooks.js` | Safe merge installer/uninstaller for `~/.cursor/hooks.json` and `.cursor/hooks.json`. |
@@ -86,7 +86,7 @@ Maintainers never hand-edit duplicate rules, mirrors, or version numbers. The re
 | Command | What it runs |
 | --- | --- |
 | `npm run sync` | Regenerates derived rule copies (7), host mirrors (e.g. `.hermes-plugin/`), and `.openclaw/skills/` from SSOT sources. |
-| `npm run check` | Runs `check:rules`, `check:versions`, `check:manifests`, `check:docs`, and `selftest` (30 anti-cheat & contract scenarios). |
+| `npm run check` | Runs `check:rules`, `check:versions`, `check:manifests`, `check:docs`, and `selftest` (32 anti-cheat & contract scenarios). |
 | `npm run check:rules` | Confirms all 7 rule copies match `AGENTS.md` and all required invariants appear in `AGENTS.md` and `SKILL.md`. |
 | `npm run check:docs` | Runs `scripts/check-doc-links.js` to confirm markdown relative file links and `#anchor` references stay valid. |
 | `npm run check:versions` | Confirms every target listed in `.version-bump.json` shares the exact pinned `X.Y.Z` version (and matches git tag on tag pushes). |

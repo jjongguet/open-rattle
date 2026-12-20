@@ -1,0 +1,42 @@
+name: Feature Request
+description: Propose a focused improvement aligned with open-rattle's contract-first philosophy
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: Describe the concrete failure mode or workflow gap this solves.
+    validations:
+      required: true
+  - type: textarea
+    id: philosophy
+    attributes:
+      label: Rattle contract fit
+      description: How does this strengthen requires / ensures / invariant, shrink the trusted core, or close open goals without adding bloat?
+    validations:
+      required: true
+  - type: textarea
+    id: contract_impact
+    attributes:
+      label: Contract impact
+      value: |
+        - `requires`:
+        - `ensures`:
+        - `invariant`:
+        - Compatibility / bypass impact:
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Minimal scope
+      description: Smallest change (files, tests, or selftest scenarios) needed to deliver this cleanly.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Simpler options considered and why they were rejected.

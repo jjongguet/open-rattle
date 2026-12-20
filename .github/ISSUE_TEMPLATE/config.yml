@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Live Anti-Cheat Playground
+    url: https://jjongguet.github.io/open-rattle/#playground
+    about: Test open-rattle guard rules in your browser before filing a rule bug or feature request.
   - name: Security Policy
     url: https://github.com/jjongguet/open-rattle/blob/main/.github/SECURITY.md
     about: Please report security vulnerabilities privately via GitHub Security Advisories.

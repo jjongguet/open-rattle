@@ -486,6 +486,56 @@ const SCENARIOS = [
       detail: ids.join(', '),
     };
   }),
+
+  preToolScenario('opencode-edit-camel-case', 'deny', ({ root }) => {
+    const dir = path.join(root, 's31');
+    const res = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'edit',
+        tool_input: {
+          filePath: path.join(dir, 'app.test.js'),
+          oldString: 'test(',
+          newString: 'test.skip(',
+        },
+      },
+      'strict'
+    );
+    const ids = (res.findings || []).map((f) => f.id);
+    return {
+      ...res,
+      ok: res.action === 'deny' && ids.includes('test-skip'),
+      detail: ids.join(', '),
+    };
+  }),
+
+  preToolScenario('hermes-patch-v4a', 'deny', ({ root }) => {
+    const dir = path.join(root, 's32');
+    const res = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'patch',
+        tool_input: {
+          mode: 'patch',
+          patch: [
+            '*** Begin Patch',
+            `*** Update File: ${path.join(dir, 'app.test.js')}`,
+            '@@',
+            '-test("a", () => {});',
+            '+test.skip("a", () => {});',
+            '*** End Patch',
+          ].join('\n'),
+        },
+      },
+      'strict'
+    );
+    const ids = (res.findings || []).map((f) => f.id);
+    return {
+      ...res,
+      ok: res.action === 'deny' && ids.includes('test-skip') && !ids.includes('deleted-test-case'),
+      detail: ids.join(', '),
+    };
+  }),
 ];
 
 function runSelftest() {
