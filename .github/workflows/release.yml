@@ -7,11 +7,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
@@ -38,3 +40,42 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+
+  publish-npm:
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run repository checks
+        run: npm run check
+
+      - name: Run Node tests
+        run: npm test
+
+      - name: Publish to npm
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TRUSTED_PUBLISHING: ${{ vars.NPM_TRUSTED_PUBLISHING }}
+        run: |
+          set -euo pipefail
+          if [ -n "${NPM_TOKEN}" ]; then
+            npmrc_file="$(mktemp)"
+            trap 'rm -f "${npmrc_file}"' EXIT
+            chmod 600 "${npmrc_file}"
+            printf '//registry.npmjs.org/:_authToken=%s\n' "${NPM_TOKEN}" > "${npmrc_file}"
+            NPM_CONFIG_USERCONFIG="${npmrc_file}" npm publish --provenance --access public
+          elif [ "${NPM_TRUSTED_PUBLISHING}" = "true" ]; then
+            npm publish --provenance --access public
+          else
+            echo "::notice title=npm publish skipped::npm is not connected yet. One-time setup: publish open-rattle once with 'npm login && npm publish --access public', then configure Trusted Publishing (OIDC) on npmjs.com for jjongguet/open-rattle (.github/workflows/release.yml) and set repository variable NPM_TRUSTED_PUBLISHING=true (or add secret NPM_TOKEN)."
+          fi

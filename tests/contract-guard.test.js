@@ -713,3 +713,76 @@ test('formats PreToolUse responses natively for Cursor, Copilot, Antigravity, an
     cleanupTempDir(dir);
   }
 });
+
+test('contract guard blocks weakening ensures expect_exit from 0 to non-zero', () => {
+  const dir = makeTempDir();
+  try {
+    const contractDir = path.join(dir, '.rattle');
+    fs.mkdirSync(contractDir, { recursive: true });
+    const contractPath = path.join(contractDir, 'contract.json');
+    fs.writeFileSync(
+      contractPath,
+      JSON.stringify(
+        {
+          issue: 'TASK-9',
+          status: 'open',
+          ensures: [{ name: 'tests', cmd: 'node --test', expect_exit: 0 }],
+          open_goals: [],
+          checks: { tests_pass: false },
+        },
+        null,
+        2
+      ),
+      'utf8'
+    );
+
+    const weaken = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'Write',
+        tool_input: {
+          file_path: '.rattle/contract.json',
+          content: JSON.stringify(
+            {
+              issue: 'TASK-9',
+              status: 'open',
+              ensures: [{ name: 'tests', cmd: 'node --test', expect_exit: 1 }],
+              open_goals: [],
+              checks: { tests_pass: false },
+            },
+            null,
+            2
+          ),
+        },
+      },
+      'strict'
+    );
+    assert.equal(weaken.action, 'deny');
+    assert.ok(weaken.findings.some((f) => f.id === 'contract-expect-exit-weakened'));
+
+    const blockedEscalation = evaluatePreTool(
+      {
+        cwd: dir,
+        tool_name: 'Write',
+        tool_input: {
+          file_path: '.rattle/contract.json',
+          content: JSON.stringify(
+            {
+              issue: 'TASK-9',
+              status: 'blocked',
+              ensures: [{ name: 'tests', cmd: 'node --test', expect_exit: 1 }],
+              open_goals: ['owner review'],
+              checks: { tests_pass: false },
+            },
+            null,
+            2
+          ),
+        },
+      },
+      'strict'
+    );
+    assert.equal(blockedEscalation.action, 'allow');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});

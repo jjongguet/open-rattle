@@ -5,7 +5,7 @@ description: Crisp quick reference for open-rattle modes, all 6 commands, execut
 
 # /open-rattle-help — Quick Reference
 
-**open-rattle v0.2.0** (`@jjongguet/open-rattle`, Apache-2.0) — https://github.com/jjongguet/open-rattle
+**open-rattle v0.2.1** (`open-rattle`, Apache-2.0) — https://github.com/jjongguet/open-rattle
 
 Contract-first engineering mode inspired by Anthropic's Rattle: state `requires`/`ensures`/`invariants`, isolate a small trusted core, close every open goal with real checks, never cheat to green, and end with `Verified:` / `Open goals:` / `Axioms:`.
 

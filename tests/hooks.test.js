@@ -704,3 +704,26 @@ test('rattle-ensures.js handles Antigravity camelCase Stop payloads and Gemini A
     cleanupTempDir(dir);
   }
 });
+
+test('detectHost and rattle-activate.js honor OPEN_RATTLE_STATE_DIR without polluting CLAUDE_CONFIG_DIR', () => {
+  const dir = makeTempDir();
+  try {
+    const isolatedState = path.join(dir, 'isolated-state');
+    const env = makeBaseEnv(dir, {
+      OPEN_RATTLE_STATE_DIR: isolatedState,
+      CLAUDE_PROJECT_DIR: path.join(dir, 'proj'),
+    });
+
+    const detected = detectHost(env);
+    assert.equal(detected.stateDir, isolatedState);
+    assert.equal(detected.statePath, path.join(isolatedState, '.open-rattle-active'));
+
+    const res = runHook(ACTIVATE_SCRIPT, JSON.stringify({ cwd: dir, source: 'startup' }), env, dir);
+    assert.equal(res.status, 0);
+    assert.equal(readModeFlag(path.join(isolatedState, '.open-rattle-active')), 'full');
+    assert.equal(fs.existsSync(path.join(env.CLAUDE_CONFIG_DIR, '.open-rattle-active')), false);
+    assert.equal(fs.existsSync(path.join(env.CLAUDE_CONFIG_DIR, 'open-rattle-modes')), false);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "open-rattle",
   "displayName": "open-rattle",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Contract-first engineering mode inspired by Anthropic's Rattle: lock requires/ensures/invariants before coding, keep a small trusted core, close open goals with real checks, and never fake a pass.",
   "compat": {
     "source": "native",
@@ -10,19 +10,40 @@
   },
   "capabilities": {
     "skills": [
-      { "id": "open-rattle", "path": "skills/open-rattle/SKILL.md" },
-      { "id": "open-rattle-spec", "path": "skills/open-rattle-spec/SKILL.md" },
-      { "id": "open-rattle-verify", "path": "skills/open-rattle-verify/SKILL.md" },
-      { "id": "open-rattle-audit", "path": "skills/open-rattle-audit/SKILL.md" },
-      { "id": "open-rattle-axioms", "path": "skills/open-rattle-axioms/SKILL.md" },
-      { "id": "open-rattle-help", "path": "skills/open-rattle-help/SKILL.md" }
+      {
+        "id": "open-rattle",
+        "path": "skills/open-rattle/SKILL.md"
+      },
+      {
+        "id": "open-rattle-spec",
+        "path": "skills/open-rattle-spec/SKILL.md"
+      },
+      {
+        "id": "open-rattle-verify",
+        "path": "skills/open-rattle-verify/SKILL.md"
+      },
+      {
+        "id": "open-rattle-audit",
+        "path": "skills/open-rattle-audit/SKILL.md"
+      },
+      {
+        "id": "open-rattle-axioms",
+        "path": "skills/open-rattle-axioms/SKILL.md"
+      },
+      {
+        "id": "open-rattle-help",
+        "path": "skills/open-rattle-help/SKILL.md"
+      }
     ],
     "commands": [],
     "hooks": [
       {
         "id": "session-start",
         "event": "SessionStart",
-        "command": ["node", "hooks/rattle-activate.js"],
+        "command": [
+          "node",
+          "hooks/rattle-activate.js"
+        ],
         "timeoutMs": 5000
       }
     ],

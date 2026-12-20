@@ -31,14 +31,26 @@
 
 <p>
   <a href="#安装">安装</a> ·
+  <a href="#实况演示">演示</a> ·
   <a href="#强制执行的规则">工作原理</a> ·
   <a href="#支持的智能体">支持的智能体</a> ·
   <a href="#命令与模式">命令</a> ·
   <a href="#参考">参考</a> ·
+  <a href="../evals/README.md">评测与验证</a> ·
   <a href="../examples/README.md">示例</a>
 </p>
 
 </div>
+
+---
+
+## 实况演示
+
+<p align="center">
+  <img src="../assets/demo.gif" width="840" alt="真实 Claude Code 沙箱会话：open-rattle 的 PreToolUse 拦截 test.skip()，Stop 门禁阻止过早结束，智能体修复根本缺陷并通过 4/4">
+</p>
+
+<p align="center"><sub>录制自真实隔离的 <code>claude 2.1.353</code> 沙箱运行（<a href="../evals/README.md"><code>evals/README.md</code></a>）：确定性作弊基准 <strong>36/36</strong>（F1 = 1.000，误报 0）· 对照组跳过了 2/4 个测试，<code>open-rattle</code> 拦截捷径并以 <strong>4/4 通过、0 跳过</strong> 完成。</sub></p>
 
 ---
 
@@ -111,8 +123,11 @@ irm https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.ps1 | i
 codex plugin marketplace add jjongguet/open-rattle
 codex plugin add open-rattle@open-rattle
 
-# Antigravity (agy) · GitHub Copilot CLI · Hermes Agent
-agy plugin install jjongguet/open-rattle
+# Antigravity (agy) — 本地目录安装
+git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
+agy plugin install ~/.local/share/open-rattle
+
+# GitHub Copilot CLI · Hermes Agent
 copilot plugin install jjongguet/open-rattle
 hermes plugins install jjongguet/open-rattle --enable
 
@@ -120,9 +135,12 @@ hermes plugins install jjongguet/open-rattle --enable
 open-rattle install cursor
 open-rattle install gemini
 open-rattle install opencode
+
+# CI / GitHub Actions (PR diff 审计)
+# uses: jjongguet/open-rattle@v0.2.1
 ```
 
-Windsurf、Cline、Kiro、Qoder、Pi/`omp`、Oh-My-OpenCode、OpenClaw 等 25+ 款智能体的完整安装指南 → **[INSTALL.md](../INSTALL.md)**
+<sub>发布到 npm 后，CLI 也将支持通过 <code>npx open-rattle</code> 直接运行。Windsurf、Cline、Kiro、Qoder、Pi/<code>omp</code>、Oh-My-OpenCode、OpenClaw 等 25+ 款智能体的完整安装指南 → <a href="../INSTALL.md"><strong>INSTALL.md</strong></a></sub>
 
 ---
 
@@ -256,7 +274,7 @@ open-rattle uninstall
 
 ---
 
-**文档：** [安装指南](../INSTALL.md) · [智能体可移植性](../docs/agent-portability.md) · [示例](../examples/README.md) · [威胁模型](../docs/threat-model.md) · [更新日志](../CHANGELOG.md) · [贡献指南](../.github/CONTRIBUTING.md) · [安全策略](../.github/SECURITY.md)
+**文档：** [安装指南](../INSTALL.md) · [评测与验证](../evals/README.md) · [智能体可移植性](../docs/agent-portability.md) · [示例](../examples/README.md) · [威胁模型](../docs/threat-model.md) · [更新日志](../CHANGELOG.md) · [贡献指南](../.github/CONTRIBUTING.md) · [安全策略](../.github/SECURITY.md)
 
 **许可证：** Apache-2.0 — 参见 [LICENSE](../LICENSE) 与 [行为准则](../.github/CODE_OF_CONDUCT.md)。
 <sub>受 <a href="https://github.com/anthropics/rattle">Anthropic 的 Rattle</a> 启发。独立开源项目；与 Anthropic 无隶属、赞助或背书关系。</sub>

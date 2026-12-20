@@ -11,7 +11,7 @@ Rules (never violate):
 
 Steps:
 1. Inventory open goals from the specified target / current diff, `.rattle/contract.json` (`status`, `checks`, `ensures`), and `rattle.toml` (`[[ensures]]`, `mode`, `[circuit_breaker]`).
-2. Run real verification commands (tests, typecheck, linter, CLI smoke checks, `npx @jjongguet/open-rattle check`, or declared `ensures` commands). Record exact commands and results.
+2. Run real verification commands (tests, typecheck, linter, CLI smoke checks, `npx open-rattle check`, or declared `ensures` commands). Record exact commands and results.
 3. Confirm no assertions were weakened, no errors swallowed, and no skips/suppressions/cheating mocks were introduced.
 4. Report each goal as `[x]` (verified with command/result) or `[ ]` (still open/failing/blocked with reason).
 5. End with the 3-line Verdict (`Verified:`, `Open goals:`, `Axioms:`).

@@ -1,6 +1,6 @@
 # Installing open-rattle
 
-`open-rattle` (`0.2.0`) ships rules, skills, and slash commands for 25+ coding agents, native lifecycle hooks for 8 agents, and a standalone CLI (`detect`, `install`, `audit`, `check`, `selftest`).
+`open-rattle` (`0.2.1`) ships rules, skills, and slash commands for 25+ coding agents, native lifecycle hooks for 8 agents, and a standalone CLI (`detect`, `install`, `audit`, `check`, `selftest`).
 
 > Not affiliated with, sponsored by, or endorsed by Anthropic. Apache-2.0 licensed. See [README.md](./README.md) · [한국어](./i18n/README.ko.md) · [Agent Portability Matrix](./docs/agent-portability.md) · [Examples](./examples/README.md) · [Threat Model](./docs/threat-model.md).
 
@@ -59,7 +59,7 @@ open-rattle detect
 open-rattle install --all
 ```
 
-> **npm availability:** Package-registry commands using `@jjongguet/open-rattle` (for example `npx @jjongguet/open-rattle` and `opencode plugin add @jjongguet/open-rattle`) become available **after `v0.2.0` is published to npm**. Until then, use the `github:jjongguet/open-rattle`, marketplace, or local-clone commands shown throughout this guide.
+> **npm availability:** `npx open-rattle` and `opencode plugin add open-rattle` work immediately once `open-rattle` is published on npm. Today, the `curl ... | bash` one-liner (or PowerShell `irm ... | iex`), marketplace, and local-clone commands shown throughout this guide work out of the box.
 
 ## Plugin & Hook Hosts
 
@@ -129,10 +129,10 @@ Alternatively, reference `.opencode/plugins/open-rattle.mjs` directly in your `o
 
 The plugin registers `tool.execute.before` (`patch`/`patchText` guard) and a non-blocking advisory `session.idle` contract check alongside context/compaction guidance.
 
-**OpenCode via npm *(after `v0.2.0` npm publish)*:**
+**OpenCode via npm *(once `open-rattle` is published on npm)*:**
 
 ```sh
-opencode plugin add @jjongguet/open-rattle
+opencode plugin add open-rattle
 ```
 
 **Kilo Code:**
@@ -207,7 +207,9 @@ cp /path/to/open-rattle/adapters/rules/cursor/open-rattle.mdc .cursor/rules/open
 **Plugin install:**
 
 ```sh
-agy plugin install jjongguet/open-rattle
+git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle && agy plugin install ~/.local/share/open-rattle
+# Or, if you already installed with install.sh:
+agy plugin install ~/.local/share/open-rattle
 ```
 
 Uses `.antigravity-plugin/plugin.json`, root `hooks.json` (`SessionStart`, `PreToolUse`, `Stop`), `rules/AGENTS.md`, `adapters/rules/antigravity/open-rattle.md`, and `skills/`.

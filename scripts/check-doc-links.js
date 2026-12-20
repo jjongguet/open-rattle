@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const EXCLUDED_DIRS = new Set(['node_modules', '.git', '.openclaw']);
-const SCAN_SUBDIRS = ['docs', 'examples', 'i18n', 'skills', path.join('.opencode', 'command'), '.github'];
+const SCAN_SUBDIRS = ['docs', 'evals', 'examples', 'i18n', 'skills', path.join('.opencode', 'command'), '.github'];
 
 const EXTERNAL_SCHEME_RE = /^(?:https?:|mailto:|tel:|data:)/i;
 const TEMPLATE_PLACEHOLDER_RE = /(?:<[^>]+>|\{\{[^}]+\}\}|\$\{[^}]+\}|^\{[^}]+\}$)/;

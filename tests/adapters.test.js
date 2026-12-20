@@ -240,12 +240,13 @@ test('npm pack tarball includes RULE_TARGETS sources, required assets/files, and
   const pkgEntry = Array.isArray(parsed)
     ? parsed[0]
     : parsed && typeof parsed === 'object'
-      ? parsed['@jjongguet/open-rattle'] || Object.values(parsed)[0]
+      ? parsed['open-rattle'] || Object.values(parsed)[0]
       : null;
   assert.ok(
     pkgEntry && Array.isArray(pkgEntry.files),
     `Unexpected npm pack --dry-run --json shape: ${raw.slice(0, 200)}`
   );
+  assert.equal(pkgEntry.name, 'open-rattle');
   const packedPaths = new Set(pkgEntry.files.map((f) => f.path.replace(/\\/g, '/')));
 
   for (const [targetName, spec] of Object.entries(RULE_TARGETS)) {
@@ -257,6 +258,7 @@ test('npm pack tarball includes RULE_TARGETS sources, required assets/files, and
   }
 
   const requiredFiles = [
+    'action.yml',
     'assets/icon.png',
     '.claude-plugin/icon.png',
     'cli/open-rattle.js',
@@ -277,6 +279,13 @@ test('npm pack tarball includes RULE_TARGETS sources, required assets/files, and
   for (const relPath of requiredFiles) {
     assert.ok(packedPaths.has(relPath), `required file missing from npm tarball: ${relPath}`);
   }
+
+  const excludedFiles = ['assets/demo.gif', 'assets/social-preview.png'];
+  for (const relPath of excludedFiles) {
+    assert.equal(packedPaths.has(relPath), false, `excluded file should not be in npm tarball: ${relPath}`);
+  }
+  const badMediaEntries = Array.from(packedPaths).filter((p) => p.startsWith('scripts/media/'));
+  assert.deepEqual(badMediaEntries, []);
 
   const badPyEntries = Array.from(packedPaths).filter((p) => /__pycache__|\.pyc$/.test(p));
   assert.deepEqual(badPyEntries, []);
@@ -584,7 +593,7 @@ test('cli/open-rattle.js supports --version, init, check --json, mode, and docto
 
     const ver = runNode([BIN, '--version'], { cwd: dir, env });
     assert.equal(ver.status, 0);
-    assert.equal(ver.stdout.trim(), '0.2.0');
+    assert.equal(ver.stdout.trim(), '0.2.1');
 
     // Fake Node project for init detection
     fs.writeFileSync(
@@ -642,11 +651,11 @@ test('cli/open-rattle.js supports --version, init, check --json, mode, and docto
     assert.equal(readModeAfter.status, 0);
     assert.match(readModeAfter.stdout, /^strict\b/);
 
-    // doctor --json reports version 0.2.0 and detected_agents array
+    // doctor --json reports version 0.2.1 and detected_agents array
     const doctor = runNode([BIN, 'doctor', '--json'], { cwd: dir, env });
     assert.equal(doctor.status, 0);
     const doctorJson = JSON.parse(doctor.stdout);
-    assert.equal(doctorJson.version, '0.2.0');
+    assert.equal(doctorJson.version, '0.2.1');
     assert.equal(doctorJson.mode, 'strict');
     assert.equal(doctorJson.guard_enabled, true);
     assert.equal(doctorJson.ensures_enabled, true);
@@ -795,5 +804,46 @@ test('installAgent(all) configures detected direct hooks and lists manual plugin
     assert.equal(res.manual.some((m) => m.id === 'claude'), true);
   } finally {
     cleanupTempDir(dir);
+  }
+});
+
+test('probe-agents.js and install-agent.js emit local-directory agy plugin install syntax', () => {
+  const { PLUGIN_COMMANDS } = require(path.join(ROOT, 'scripts', 'install-agent.js'));
+  const agySpec = AGENT_SPECS.find((s) => s.id === 'antigravity');
+  assert.ok(agySpec, 'antigravity spec missing from AGENT_SPECS');
+  assert.equal(
+    agySpec.install_cmd.includes('agy plugin install jjongguet/open-rattle'),
+    false,
+    'probe-agents.js must not emit broken agy plugin install slug syntax'
+  );
+  assert.match(agySpec.install_cmd, /agy plugin install ~\/\.local\/share\/open-rattle/);
+  assert.equal(
+    PLUGIN_COMMANDS.antigravity.includes('agy plugin install jjongguet/open-rattle'),
+    false,
+    'install-agent.js must not emit broken agy plugin install slug syntax'
+  );
+  assert.match(PLUGIN_COMMANDS.antigravity, /agy plugin install ~\/\.local\/share\/open-rattle/);
+});
+
+test('action.yml defines composite GitHub Action referencing cli/open-rattle.js', () => {
+  const actionPath = path.join(ROOT, 'action.yml');
+  assert.equal(fs.existsSync(actionPath), true);
+  const raw = fs.readFileSync(actionPath, 'utf8');
+  assert.match(raw, /^name:\s*["']?open-rattle contract audit["']?$/m);
+  assert.match(raw, /using:\s*["']?composite["']?/);
+  assert.match(raw, /diff_ref:/);
+  assert.match(raw, /paths:/);
+  assert.match(raw, /strict:/);
+  assert.match(raw, /run_check:/);
+  assert.match(raw, /audit_exit_code:/);
+  assert.match(raw, /cli\/open-rattle\.js/);
+
+  const pyCheck = spawnSync(
+    'python3',
+    ['-c', 'import yaml, sys; data = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); assert data["runs"]["using"] == "composite"; assert "audit_exit_code" in data["outputs"]', actionPath],
+    { encoding: 'utf8', timeout: 10000 }
+  );
+  if (pyCheck.status !== 0 && !/No module named ['"]yaml['"]/.test(pyCheck.stderr || '')) {
+    assert.fail(`action.yml YAML parse failed: ${pyCheck.stderr || pyCheck.stdout}`);
   }
 });

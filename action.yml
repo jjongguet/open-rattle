@@ -1,0 +1,123 @@
+name: "open-rattle contract audit"
+description: "Audit PR diffs or explicit paths for test skips, deleted tests, weakened assertions, bare suppressions, and contract tampering."
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  diff_ref:
+    description: "Git ref to diff against (ignored when paths is provided)."
+    required: false
+    default: "${{ github.event.pull_request.base.sha || 'HEAD~1' }}"
+  paths:
+    description: "Optional space-separated files or directories to audit instead of running --diff."
+    required: false
+    default: ""
+  strict:
+    description: "Fail on warnings as well as denials ('true' or 'false')."
+    required: false
+    default: "true"
+  run_check:
+    description: "When 'true' and rattle.toml or .rattle/contract.json exists, also run open-rattle check."
+    required: false
+    default: "false"
+
+outputs:
+  audit_exit_code:
+    description: "Exit code returned by open-rattle audit."
+    value: "${{ steps.run-audit.outputs.audit_exit_code }}"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Verify Node.js >= 18
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v node >/dev/null 2>&1; then
+          echo "::error::open-rattle action requires Node.js >= 18 on PATH."
+          exit 1
+        fi
+        node -e '
+          const major = Number(process.versions.node.split(".")[0]);
+          if (!Number.isFinite(major) || major < 18) {
+            console.error(`::error::open-rattle action requires Node.js >= 18 (found ${process.versions.node}).`);
+            process.exit(1);
+          }
+        '
+
+    - name: Run open-rattle audit
+      id: run-audit
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_DIFF_REF: ${{ inputs.diff_ref }}
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_STRICT: ${{ inputs.strict }}
+        INPUT_RUN_CHECK: ${{ inputs.run_check }}
+      run: |
+        set -euo pipefail
+
+        cli="${ACTION_PATH}/cli/open-rattle.js"
+        audit_args=(audit)
+        mode_desc=""
+
+        if [ "${INPUT_STRICT}" = "true" ]; then
+          audit_args+=(--strict)
+        fi
+
+        if [ -n "${INPUT_PATHS}" ]; then
+          read -r -a path_args <<< "${INPUT_PATHS}"
+          audit_args+=("${path_args[@]}")
+          mode_desc="paths: ${INPUT_PATHS}"
+        else
+          audit_args+=(--diff "${INPUT_DIFF_REF}")
+          mode_desc="diff: ${INPUT_DIFF_REF}"
+        fi
+
+        set +e
+        node "${cli}" "${audit_args[@]}"
+        audit_exit=$?
+        set -e
+
+        check_status="skipped"
+        check_exit=0
+        if [ "${INPUT_RUN_CHECK}" = "true" ]; then
+          if [ -f "rattle.toml" ] || [ -f ".rattle/contract.json" ]; then
+            set +e
+            node "${cli}" check
+            check_exit=$?
+            set -e
+            if [ "${check_exit}" -eq 0 ]; then
+              check_status="pass (exit 0)"
+            else
+              check_status="fail (exit ${check_exit})"
+            fi
+          else
+            check_status="skipped (no rattle.toml or .rattle/contract.json)"
+          fi
+        fi
+
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          printf 'audit_exit_code=%s\n' "${audit_exit}" >> "${GITHUB_OUTPUT}"
+        fi
+
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          audit_status="pass (exit 0)"
+          if [ "${audit_exit}" -ne 0 ]; then
+            audit_status="fail (exit ${audit_exit})"
+          fi
+          {
+            echo "### open-rattle contract audit"
+            echo ""
+            echo "| Step | Target / Mode | Strict | Result |"
+            echo "| --- | --- | --- | --- |"
+            echo "| \`open-rattle audit\` | \`${mode_desc}\` | \`${INPUT_STRICT}\` | ${audit_status} |"
+            echo "| \`open-rattle check\` | \`run_check=${INPUT_RUN_CHECK}\` | — | ${check_status} |"
+          } >> "${GITHUB_STEP_SUMMARY}"
+        fi
+
+        if [ "${audit_exit}" -ne 0 ]; then
+          exit "${audit_exit}"
+        fi
+        exit "${check_exit}"

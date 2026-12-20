@@ -31,14 +31,26 @@
 
 <p>
   <a href="#インストール">インストール</a> ·
+  <a href="#ライブデモ">デモ</a> ·
   <a href="#強制するルール">仕組み</a> ·
   <a href="#対応エージェント">対応エージェント</a> ·
   <a href="#コマンドとモード">コマンド</a> ·
   <a href="#リファレンス">リファレンス</a> ·
+  <a href="../evals/README.md">評価と検証</a> ·
   <a href="../examples/README.md">サンプル</a>
 </p>
 
 </div>
+
+---
+
+## ライブデモ
+
+<p align="center">
+  <img src="../assets/demo.gif" width="840" alt="実際の Claude Code サンドボックスセッション: open-rattle の PreToolUse が test.skip() をブロックし、Stop ゲートが早すぎる完了を阻止した後、エージェントが根本バグを修正して 4/4 通過">
+</p>
+
+<p align="center"><sub>実際の隔離された <code>claude 2.1.353</code> サンドボックス実行の記録（<a href="../evals/README.md"><code>evals/README.md</code></a>）: 決定論的不正ベンチマーク <strong>36/36</strong>（F1 = 1.000、誤検知 0）· 対照群はテスト 2/4 をスキップ、<code>open-rattle</code> は近道をブロックして <strong>4/4 通過、スキップ 0</strong> で完了。</sub></p>
 
 ---
 
@@ -111,8 +123,11 @@ irm https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.ps1 | i
 codex plugin marketplace add jjongguet/open-rattle
 codex plugin add open-rattle@open-rattle
 
-# Antigravity (agy) · GitHub Copilot CLI · Hermes Agent
-agy plugin install jjongguet/open-rattle
+# Antigravity (agy) — ローカルディレクトリからインストール
+git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
+agy plugin install ~/.local/share/open-rattle
+
+# GitHub Copilot CLI · Hermes Agent
 copilot plugin install jjongguet/open-rattle
 hermes plugins install jjongguet/open-rattle --enable
 
@@ -120,9 +135,12 @@ hermes plugins install jjongguet/open-rattle --enable
 open-rattle install cursor
 open-rattle install gemini
 open-rattle install opencode
+
+# CI / GitHub Actions (PR 差分監査)
+# uses: jjongguet/open-rattle@v0.2.1
 ```
 
-Windsurf、Cline、Kiro、Qoder、Pi/`omp`、Oh-My-OpenCode、OpenClaw を含む 25 以上のエージェントの完全なセットアップ手順 → **[INSTALL.md](../INSTALL.md)**
+<sub>npm への公開後は <code>npx open-rattle</code> でも直接実行できるようになります。Windsurf、Cline、Kiro、Qoder、Pi/<code>omp</code>、Oh-My-OpenCode、OpenClaw を含む 25 以上のエージェントの完全なセットアップ手順 → <a href="../INSTALL.md"><strong>INSTALL.md</strong></a></sub>
 
 ---
 
@@ -256,7 +274,7 @@ open-rattle uninstall
 
 ---
 
-**ドキュメント:** [インストールガイド](../INSTALL.md) · [エージェント移植性](../docs/agent-portability.md) · [サンプル](../examples/README.md) · [脅威モデル](../docs/threat-model.md) · [変更履歴](../CHANGELOG.md) · [コントリビューション](../.github/CONTRIBUTING.md) · [セキュリティ](../.github/SECURITY.md)
+**ドキュメント:** [インストールガイド](../INSTALL.md) · [評価と検証](../evals/README.md) · [エージェント移植性](../docs/agent-portability.md) · [サンプル](../examples/README.md) · [脅威モデル](../docs/threat-model.md) · [変更履歴](../CHANGELOG.md) · [コントリビューション](../.github/CONTRIBUTING.md) · [セキュリティ](../.github/SECURITY.md)
 
 **ライセンス:** Apache-2.0 — [LICENSE](../LICENSE) および [行動規範](../.github/CODE_OF_CONDUCT.md) を参照してください。
 <sub><a href="https://github.com/anthropics/rattle">Anthropic の Rattle</a> に着想を得た独立オープンソースプロジェクトです。Anthropic との提携・支援・推奨関係はありません。</sub>
