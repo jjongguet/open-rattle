@@ -204,9 +204,6 @@ function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET
   let passed = 0;
   let failed = 0;
 
-  const shell = process.platform === 'win32' ? 'cmd' : 'sh';
-  const shellFlag = process.platform === 'win32' ? '/C' : '-c';
-
   for (let i = 0; i < rules.length; i += 1) {
     const rule = rules[i];
     const name = typeof rule.name === 'string' && rule.name.trim() ? rule.name.trim() : `ensures-${i + 1}`;
@@ -234,7 +231,10 @@ function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET
     const ruleCwd = typeof rule.cwd === 'string' && rule.cwd.trim() ? path.resolve(cwd, rule.cwd) : cwd;
     const expectExit = typeof rule.expect_exit === 'number' ? rule.expect_exit : 0;
 
-    const proc = spawnSync(shell, [shellFlag, cmd], {
+    // shell: true uses /bin/sh -c on Unix and cmd.exe /d /s /c with windowsVerbatimArguments on Windows,
+    // avoiding libuv escaping quotes in commands like `node -e "process.exit(1)"`.
+    const proc = spawnSync(cmd, {
+      shell: true,
       cwd: ruleCwd,
       encoding: 'utf8',
       timeout: timeoutMs,
