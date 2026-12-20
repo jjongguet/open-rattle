@@ -91,6 +91,34 @@ function buildEventEmbed(eventName, payload, repo = DEFAULT_REPO) {
     });
   }
 
+  if (event === 'push') {
+    if (String(payload.ref || '') !== 'refs/heads/main') return null;
+    const head = payload.head_commit;
+    if (!head || typeof head !== 'object') return null;
+    const firstLine = String(head.message || '').split(/\r?\n/)[0].trim();
+    const prMatch = firstLine.match(/\(#(\d+)\)$/);
+    const title = prMatch ? `PR #${prMatch[1]} merged to main` : `Merged to main: ${firstLine || 'update'}`;
+    const sha = head.id ? String(head.id).slice(0, 7) : 'unknown';
+    const author =
+      (payload.sender && payload.sender.login) ||
+      (payload.pusher && payload.pusher.name) ||
+      (head.author && (head.author.username || head.author.name)) ||
+      'unknown';
+    const commitCount = Array.isArray(payload.commits) && payload.commits.length > 0 ? payload.commits.length : 1;
+    return buildEmbed({
+      title,
+      description: firstLine,
+      url: head.url || payload.compare,
+      color: 0x22c55e,
+      fields: [
+        { name: 'Author', value: author, inline: true },
+        { name: 'Commit', value: sha, inline: true },
+        { name: 'Commits', value: String(commitCount), inline: true },
+      ],
+      timestamp: head.timestamp || new Date().toISOString(),
+    });
+  }
+
   if (event === 'pull_request_target' || event === 'pull_request') {
     const pr = payload.pull_request || {};
     if (action !== 'closed' || pr.merged !== true) return null;

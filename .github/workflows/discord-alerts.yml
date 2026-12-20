@@ -1,8 +1,8 @@
 name: Discord Alerts
 
 on:
-  pull_request_target:
-    types: [closed]
+  push:
+    branches: [main]
   issues:
     types: [opened]
   release:
