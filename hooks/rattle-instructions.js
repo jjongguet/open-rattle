@@ -91,29 +91,28 @@ function findActiveContractFiles(cwd = process.cwd()) {
   return { contractPath, tomlPath, root };
 }
 
+const MODE_SUMMARIES = {
+  lite: 'Lightweight mode: state requires/ensures for risky changes; warn only if .rattle/contract.json marks "done" with unmet checks.',
+  full: 'Default mode: state requires/ensures/invariant before non-trivial edits; warn on test cheats/suppressions; re-run declared ensures on Stop.',
+  strict: 'Maximum enforcement: hard-block newly added skips, deleted tests, weakened assertions, bare suppressions, and contract tampering in PreToolUse; enforce ensures on Stop.',
+};
+
 function getFallbackInstructions(mode) {
   const effective = normalizeMode(mode) || DEFAULT_MODE;
+  const summary = MODE_SUMMARIES[effective] || MODE_SUMMARIES[DEFAULT_MODE];
   return [
-    `Contract-first engineering mode (${effective}).`,
-    '- Before non-trivial edits, state requires, ensures, invariant, and the trust boundary.',
-    '- Keep the trusted computing base (TCB) small: separate pure logic from I/O, auth, money, and external state.',
-    '- Close every open goal with real checks (tests, typecheck, assertions, or contract ensures).',
-    '- Anti-cheating: never weaken ensures, loosen assertions, or add skips/ignores/@ts-ignore/bare suppressions.',
-    '- End every reply with 3 lines: `Verified:`, `Open goals:`, and `Axioms:`.',
+    summary,
+    '- Contract-First: before non-trivial edits, state requires, ensures (old -> new), invariant, and trust boundary.',
+    '- Small trusted core: keep pure decision logic separate from I/O, auth, money, and external state.',
+    '- Open-goal loop: verify with real execution. Never skip/delete tests, weaken assertions, write vacuous asserts, or add bare suppressions (# type: ignore, # noqa, @ts-ignore, eslint-disable).',
+    '- Verdict: on non-trivial code changes or active contracts, end with `Verified:`, `Open goals:`, and `Axioms:`.',
+    '- Commands: /open-rattle [lite|full|strict|off] · /open-rattle-spec · /open-rattle-verify · /open-rattle-audit · /open-rattle-help',
   ].join('\n');
 }
 
 function getRattleInstructions(mode, cwd = process.cwd()) {
   const effective = normalizeMode(mode) || DEFAULT_MODE;
-  let body;
-  try {
-    const raw = fs.readFileSync(SKILL_PATH, 'utf8');
-    body = filterSkillBodyForMode(raw, effective);
-  } catch {
-    body = getFallbackInstructions(effective);
-  }
-
-  let output = `OPEN-RATTLE MODE ACTIVE — level: ${effective}\n\n${body}`;
+  let output = `OPEN-RATTLE MODE ACTIVE — level: ${effective}\n\n${getFallbackInstructions(effective)}`;
 
   const active = findActiveContractFiles(cwd);
   const found = [];

@@ -12,28 +12,28 @@ Capabilities are split explicitly so you know what is enforced automatically by 
 | --- | :---: | :---: | :---: | :---: | --- |
 | **Claude Code** | ✅ | ✅ | ✅ | ✅ | Full plugin: `.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, `AGENTS.md`, optional `[RATTLE:*]` statusline badge (`hooks/rattle-statusline.{sh,ps1}`). |
 | **OpenAI Codex (CLI & Desktop)** | ✅ | ✅ (`Write`/`Edit`/`apply_patch`) | ✅ | ✅ | `.codex-plugin/`, `.agents/plugins/`, `hooks/claude-codex-hooks.json`, `skills/`, `AGENTS.md`. |
-| **OpenCode (V2 & V1)** | ✅ (`context`/`compaction`/`generate`) | ✅ (`tool.execute.before`: `patch`/`patchText`) | ✅ advisory (non-blocking log) | ✅ | `.opencode/`, `commands/`, `skills/`, `AGENTS.md`. Install via `node bin/open-rattle.js install opencode` (or `--project`) for a marked ESM re-export shim, or reference `.opencode/plugins/open-rattle.mjs` in `opencode.json`. `session.idle` logs advisory contract status without blocking host exit. |
+| **OpenCode (V2 & V1)** | ✅ (`context`/`compaction`/`generate`) | ✅ (`tool.execute.before`: `patch`/`patchText`) | ✅ advisory (non-blocking log) | ✅ | `.opencode/`, `commands/`, `skills/`, `AGENTS.md`. Install via `open-rattle install opencode` (or `--project`) for a marked ESM re-export shim. `session.idle` logs advisory contract status without blocking host exit. |
 | **Oh-My-OpenCode (OmO 5.0) / Pi / `omp`** | ✅ (`session_compact` safe) | ✅ (`tool_call`: `block` in `strict`, `warn` in `full`) | — (`/open-rattle-check` manual command) | ✅ | Reuses `pi-extension/` (+ `skills/`, `AGENTS.md`). OpenCode-based OmO editions / `oh-my-opencode-slim` load `.opencode/plugins/` instead. |
 | **Hermes Agent** | ✅ (`Path` skill registration, `defaultMode` interop) | ✅ (`pre_tool_call`, pure Python stdlib) | — (CLI `open-rattle check`) | ✅ | Root `plugin.yaml` + `__init__.py` and `.hermes-plugin/` mirror; guard runs with zero Node.js dependency. |
-| **Cursor** | ✅ | — (rule guidance only) | ✅ (`./hooks/rattle-ensures.js` on `stop`) | ✅ | `.cursor-plugin/` marketplace manifest (relative `./hooks/*.js` paths), `.cursor/rules/open-rattle.mdc`, `hooks/cursor-hooks.json`, `scripts/cursor-hooks.js`. |
-| **GitHub Copilot CLI** | ✅ | — | — | ✅ | `.github/plugin/`, `hooks/copilot-hooks.json` (session/prompt injection), `commands/`, `skills/`. |
-| **Qoder** | ✅ | Subagent injection hook | — | ✅ | `.qoder-plugin/`, `hooks/qoder-hooks.json` (`UserPromptSubmit` + `task`/`Task` subagent injection), `.qoder/rules/open-rattle.md`, `commands/`, `skills/`. |
+| **Cursor** | ✅ | ✅ (`preToolUse`, JSON `permission: "deny"`) | ✅ (`./hooks/rattle-ensures.js` on `stop`) | ✅ | `.cursor-plugin/` marketplace manifest (relative `./hooks/*.js` paths), `adapters/rules/cursor/open-rattle.mdc`, `hooks/cursor-hooks.json`, `scripts/cursor-hooks.js`. |
+| **GitHub Copilot CLI** | ✅ | ✅ (`preToolUse`, JSON `permissionDecision: "deny"`) | — | ✅ | `.github/plugin/`, `hooks/copilot-hooks.json` (session/prompt injection + `preToolUse`), `commands/`, `skills/`. |
+| **Qoder** | ✅ | Subagent injection hook | — | ✅ | `.qoder-plugin/`, `hooks/qoder-hooks.json` (`UserPromptSubmit` + `task`/`Task` subagent injection), `adapters/rules/qoder/open-rattle.md`, `commands/`, `skills/`. |
 | **CodeBuddy** | ✅ | — | — | ✅ | Mirrors Claude-compatible files (`.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, `AGENTS.md`); hook enforcement depends on host runtime compatibility. |
-| **Antigravity CLI (`agy`) & Antigravity IDE** | ✅ | — | — | ✅ | `.antigravity-plugin/`, `.agents/rules/open-rattle.md`, `skills/`, `AGENTS.md`. |
+| **Antigravity CLI (`agy`) & Antigravity IDE** | ✅ (`rules/AGENTS.md`) | ✅ (`PreToolUse`, camelCase protojson) | ✅ (`Stop`, `decision: "continue"`) | ✅ | `.antigravity-plugin/`, root `hooks.json`, `rules/AGENTS.md`, `adapters/rules/antigravity/open-rattle.md`, `skills/`, `AGENTS.md`. |
 | **Muse Code** | ✅ | — | — | ✅ | `.muse-plugin/plugin.json`, `.muse-plugin/marketplace.json`, `AGENTS.md`. |
 | **Kimi Code** | ✅ | — | — | ✅ | `.kimi-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |
 | **Kilo Code** | ✅ | — | — | ✅ | `.opencode/`, `skills/`, `AGENTS.md`. |
-| **Gemini CLI** | ✅ | — | — | ✅ | `gemini-extension.json`, `commands/`, `skills/`, `AGENTS.md` (no `hooks/hooks.json` — see note below). |
+| **Gemini CLI** | ✅ | ✅ (`BeforeTool`, via `open-rattle install gemini`) | ✅ (`AfterAgent`, via `open-rattle install gemini`) | ✅ | `gemini-extension.json`, `hooks/gemini-hooks.json`, `scripts/gemini-hooks.js`, `commands/`, `skills/`, `AGENTS.md` (no `hooks/hooks.json` — see note below). |
 | **Qwen Code** | ✅ | — | — | ✅ | `gemini-extension.json`, `skills/`, `AGENTS.md`. |
 | **Devin CLI** | ✅ | — | — | ✅ | `.devin-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |
 | **OpenClaw** | ✅ | — | — | ✅ | `.openclaw/skills/`, `AGENTS.md`. |
 | **Grok Build** | ✅ | — | — | ✅ | `.grok-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |
 | **Goose** | ✅ | — | — | ✅ | Root `plugin.json`, `skills/`, `AGENTS.md`. |
 | **Skills CLI (`npx skills add`)** | ✅ | — | — | ✅ | Universal portable `skills/` and `commands/` pack. |
-| **Windsurf** | ✅ | — | — | ✅ | `.windsurf/rules/open-rattle.md` (zero-binary Cascade rule). |
-| **Cline (extension & CLI)** | ✅ | — | — | ✅ | `.clinerules/open-rattle.md`. |
+| **Windsurf** | ✅ | — | — | ✅ | `adapters/rules/windsurf/open-rattle.md` (Cascade rule). |
+| **Cline (extension & CLI)** | ✅ | — | — | ✅ | `adapters/rules/cline/open-rattle.md`. |
 | **GitHub Copilot Chat** | ✅ | — | — | ✅ | `.github/copilot-instructions.md`. |
-| **Kiro** | ✅ | — | — | ✅ | `.kiro/steering/open-rattle.md`. |
+| **Kiro** | ✅ | — | — | ✅ | `adapters/rules/kiro/open-rattle.md`. |
 | **Zed** | ✅ | — | — | ✅ | Root `AGENTS.md`. |
 | **CodeWhale** | ✅ | — | — | ✅ | Root `AGENTS.md` (+ optional `skills/`). |
 | **VS Code + Codex extension** | ✅ | — | — | ✅ | Root `AGENTS.md` (+ optional `skills/`). |
@@ -51,25 +51,27 @@ Capabilities are split explicitly so you know what is enforced automatically by 
 
 | Path | Role |
 | --- | --- |
-| `hooks/rattle-selftest.js` | Deterministic **24-scenario** self-test harness verifying anti-cheat guards (including `apply_patch`, OpenCode `patch`, `# noqa`, `t.SkipNow`, vacuous `or` assert), `Stop` re-execution (`open_goals` on `"done"`), and honest escalation (`open-rattle selftest`). |
+| `hooks/rattle-selftest.js` | Deterministic **27-scenario** self-test harness verifying anti-cheat guards (including `.iter().skip()` allow, deleted tests, weakened assertions, `apply_patch`, OpenCode `patch`, `# noqa`, `t.SkipNow`, vacuous `or` assert), `Stop` re-execution (`open_goals` on `"done"`), and honest escalation (`open-rattle selftest`). |
 | `hooks/rattle-statusline.sh` / `hooks/rattle-statusline.ps1` | Cross-platform Claude Code statusline badge helpers printing `[RATTLE:<MODE>]`. |
 | `scripts/cursor-hooks.js` | Safe merge installer/uninstaller for `~/.cursor/hooks.json` and `.cursor/hooks.json`. |
+| `scripts/gemini-hooks.js` | Safe merge installer/uninstaller for `~/.gemini/settings.json` and `.gemini/settings.json`. |
 | `scripts/check-doc-links.js` | Validates relative file links and `#anchor` heading references across markdown docs (`npm run check:docs`). |
 | `scripts/uninstall.js` | Safe cleanup helper for locally registered `open-rattle` hooks and state. |
 | `after-install.md` | Post-install quickstart note surfaced by plugin hosts after setup. |
 | `.muse-plugin/marketplace.json` | Muse Code marketplace discovery manifest alongside `.muse-plugin/plugin.json`. |
 
-## Synced Rule Copies (7)
+## Synced Rule Copies (8)
 
-All 7 editor rule copies are checked verbatim against the canonical body of [`AGENTS.md`](../AGENTS.md) (ignoring optional YAML frontmatter):
+All 8 editor rule copies are checked verbatim against the canonical body of [`AGENTS.md`](../AGENTS.md) (ignoring optional YAML frontmatter):
 
-1. `.cursor/rules/open-rattle.mdc` (frontmatter)
-2. `.windsurf/rules/open-rattle.md`
-3. `.clinerules/open-rattle.md`
-4. `.agents/rules/open-rattle.md`
-5. `.qoder/rules/open-rattle.md`
-6. `.github/copilot-instructions.md`
-7. `.kiro/steering/open-rattle.md` (frontmatter)
+1. `adapters/rules/cursor/open-rattle.mdc` (frontmatter)
+2. `adapters/rules/windsurf/open-rattle.md`
+3. `adapters/rules/cline/open-rattle.md`
+4. `adapters/rules/antigravity/open-rattle.md`
+5. `adapters/rules/qoder/open-rattle.md`
+6. `adapters/rules/kiro/open-rattle.md` (frontmatter)
+7. `.github/copilot-instructions.md`
+8. `rules/AGENTS.md`
 
 ## Why `hooks/hooks.json` Is Intentionally Not Shipped
 
@@ -82,7 +84,7 @@ Maintainers never hand-edit duplicate rules, mirrors, or version numbers. The re
 | Command | What it runs |
 | --- | --- |
 | `npm run sync` | Regenerates derived rule copies (7), host mirrors (e.g. `.hermes-plugin/`), and `.openclaw/skills/` from SSOT sources. |
-| `npm run check` | Runs `check:rules`, `check:versions`, `check:manifests`, `check:docs`, and `selftest` (24 anti-cheat & contract scenarios). |
+| `npm run check` | Runs `check:rules`, `check:versions`, `check:manifests`, `check:docs`, and `selftest` (27 anti-cheat & contract scenarios). |
 | `npm run check:rules` | Confirms all 7 rule copies match `AGENTS.md` and all required invariants appear in `AGENTS.md` and `SKILL.md`. |
 | `npm run check:docs` | Runs `scripts/check-doc-links.js` to confirm markdown relative file links and `#anchor` references stay valid. |
 | `npm run check:versions` | Confirms every target listed in `.version-bump.json` shares the exact pinned `X.Y.Z` version (and matches git tag on tag pushes). |

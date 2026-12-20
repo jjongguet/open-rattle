@@ -103,8 +103,8 @@ const AGENT_SPECS = [
     envVars: ['GEMINI_CLI_HOME'],
     configDirs: ({ home, env }) => [path.join(home, '.gemini'), env.GEMINI_CLI_HOME],
     binaries: ['gemini'],
-    native_install_supported: false,
-    install_cmd: `gemini extensions install ${REPO_URL}`,
+    native_install_supported: true,
+    install_cmd: 'open-rattle install gemini',
   },
   {
     id: 'copilot',

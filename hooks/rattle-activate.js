@@ -3,11 +3,15 @@
 const { getDefaultMode } = require('./rattle-config');
 const {
   isCursor,
+  isAntigravity,
+  isAntigravityPayload,
   setMode,
   clearMode,
   readMode,
   cursorRulePath,
   cursorRuleNotice,
+  formatHookOutput,
+  writeOut,
   writeHookOutput,
   readStdinWithFallback,
 } = require('./rattle-runtime');
@@ -41,5 +45,10 @@ readStdinWithFallback(1000, (raw) => {
   }
 
   setMode(mode);
-  writeHookOutput('SessionStart', mode, getRattleInstructions(mode, cwd));
+  const instructions = getRattleInstructions(mode, cwd);
+  if (isAntigravity || isAntigravityPayload(data)) {
+    writeOut(formatHookOutput('SessionStart', mode, instructions, { isAntigravity: true }));
+    return;
+  }
+  writeHookOutput('SessionStart', mode, instructions);
 });

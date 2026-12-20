@@ -36,9 +36,10 @@ function printHelp() {
       '  open-rattle mode [lite|full|strict|off]',
       '  open-rattle selftest [--json]',
       '  open-rattle detect [--json]',
-      '  open-rattle install [agent|auto] [--project] [--dry-run] [--force] [--json]',
+      '  open-rattle install [agent|auto|all] [--all] [--project] [--dry-run] [--force] [--json]',
       '  open-rattle uninstall',
       '  open-rattle cursor install|uninstall [--project]',
+      '  open-rattle gemini install|uninstall [--project]',
       '  open-rattle doctor [--json]',
       '  open-rattle --version | -v',
       '  open-rattle --help | -h',
@@ -619,6 +620,9 @@ function cmdInstall(args) {
   for (const arg of args) {
     if (arg === '--project') {
       project = true;
+    } else if (arg === '--all') {
+      target = 'all';
+      targetSet = true;
     } else if (arg === '--dry-run') {
       dryRun = true;
     } else if (arg === '--force') {
@@ -656,6 +660,16 @@ function cmdUninstall(args) {
 
 function cmdCursor(args) {
   const scriptPath = path.resolve(__dirname, '..', 'scripts', 'cursor-hooks.js');
+  if (!fs.existsSync(scriptPath)) {
+    process.stderr.write(`Error: ${scriptPath} not found.\n`);
+    process.exit(1);
+  }
+  const proc = spawnSync(process.execPath, [scriptPath, ...args], { stdio: 'inherit' });
+  process.exit(typeof proc.status === 'number' ? proc.status : 1);
+}
+
+function cmdGemini(args) {
+  const scriptPath = path.resolve(__dirname, '..', 'scripts', 'gemini-hooks.js');
   if (!fs.existsSync(scriptPath)) {
     process.stderr.write(`Error: ${scriptPath} not found.\n`);
     process.exit(1);
@@ -754,6 +768,9 @@ function main() {
       break;
     case 'cursor':
       cmdCursor(rest);
+      break;
+    case 'gemini':
+      cmdGemini(rest);
       break;
     case 'doctor':
       cmdDoctor(rest);

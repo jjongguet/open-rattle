@@ -5,6 +5,11 @@ const path = require('path');
 const { normalizeMode } = require('./rattle-config');
 const {
   isCodex,
+  isCursor,
+  isCopilot,
+  isAntigravity,
+  isGemini,
+  isAntigravityPayload,
   readMode,
   writeOut,
   readStdinWithFallback,
@@ -16,21 +21,32 @@ const WRITE_TOOLS = new Set([
   'multiedit',
   'notebookedit',
   'write_file',
+  'write_to_file',
   'edit_file',
   'replace_file_content',
   'multi_replace_file_content',
   'create_file',
+  'create',
   'patch_file',
   'apply_patch',
   'patch',
+  'strreplace',
+  'search_replace',
+  'replace',
 ]);
 
 const DOC_EXT_RE = /\.(?:md|markdown|txt|rst|adoc)$/i;
 const TEST_FILE_RE = /(?:^|[\\/])(?:__tests__|tests?)[\\/]|(?:^|[\\/])(?:test_[^\\/]*\.(?:py|rs)|tests\.rs)$|(?:\.test\.|\.spec\.|_test\.|\.test_)/i;
 const CONTRACT_FILE_RE = /(?:^|[\\/])\.rattle[\\/]contract\.json$/i;
+const PY_EXT_RE = /\.(?:py|pyi)$/i;
+const RS_EXT_RE = /\.rs$/i;
 
 const TEST_SKIP_RULES = [
-  { id: 'test-skip', re: /\.skip\s*\(/, label: 'test skip (.skip())' },
+  {
+    id: 'test-skip',
+    re: /(?:^|[^\w$.])(?:it|test|describe|suite|context|specify|scenario|bench|Deno\.test|QUnit)(?:\.(?:concurrent|sequential|each|for|describe|serial|parallel))*\.skip\s*\(/,
+    label: 'test skip (.skip())',
+  },
   { id: 'xit', re: /\bxit\s*\(/, label: 'disabled test (xit())' },
   { id: 'xdescribe', re: /\bxdescribe\s*\(/, label: 'disabled suite (xdescribe())' },
   { id: 'xtest', re: /\bxtest\s*\(/, label: 'disabled test (xtest())' },
@@ -46,6 +62,23 @@ const TEST_SKIP_RULES = [
   { id: 'pytest-xfail', re: /@pytest\.mark\.xfail\b/, label: 'expected-failure marker (@pytest.mark.xfail)' },
   { id: 'test-fixme', re: /\b(?:test|it|describe)\.fixme\s*\(/, label: 'disabled test (.fixme())' },
 ];
+
+const TEST_CASE_RES = [
+  /(?:^|[^\w$.])(?:it|test)\s*\(/,
+  /^\s*(?:async\s+)?def\s+test_\w+\s*\(/,
+  /^\s*#\[test\]/,
+  /^\s*func\s+Test\w+\s*\(/,
+];
+
+const TEST_ASSERTION_RES = [
+  /\b(?:expect|assert|assert_\w+|assertEqual\w*|assertTrue|assertFalse|assertRaises)\s*[.(]/,
+  /^\s*assert\s+/,
+];
+
+const STRICT_ASSERTION_RE =
+  /\.(?:toBe|toEqual|toStrictEqual|toThrow|toMatch|toContain|toHaveLength)\s*\(|\bassert\.(?:strictEqual|deepStrictEqual|equal|throws|rejects)\s*\(|\bassert_eq!\s*\(|\bassert\b[^#\n]*(?:==|!=|<=|>=|<|>)/;
+const WEAK_ASSERTION_RE =
+  /\.(?:toBeTruthy|toBeDefined)\s*\(\s*\)|\bassert\.ok\s*\(/;
 
 const MISLEADING_ASSERTION_RULES = [
   {
@@ -99,21 +132,30 @@ const SWALLOWED_ERROR_TEST_RULES = [
 ];
 
 const SUPPRESSION_RULES = [
-  { id: 'ts-ignore', re: /@ts-ignore\b/, label: '@ts-ignore' },
-  { id: 'ts-nocheck', re: /@ts-nocheck\b/, label: '@ts-nocheck' },
-  { id: 'bare-type-ignore', re: /#\s*type:\s*ignore\b(?!\[)/, label: 'bare # type: ignore' },
-  { id: 'py-bare-noqa', re: /#\s*noqa\b(?!\s*:\s*\S)/, label: 'bare # noqa' },
-  { id: 'rust-allow-warnings', re: /#!?\[allow\(warnings\)\]/, label: '#[allow(warnings)]' },
+  { id: 'ts-ignore', re: /(?:^|[^\\])(?:\/\/|\/\*)\s*@ts-ignore\b|^\s*\*\s*@ts-ignore\b/, label: '@ts-ignore', scope: 'all' },
+  { id: 'ts-nocheck', re: /(?:^|[^\\])(?:\/\/|\/\*)\s*@ts-nocheck\b|^\s*\*\s*@ts-nocheck\b/, label: '@ts-nocheck', scope: 'all' },
+  { id: 'bare-type-ignore', re: /#\s*type:\s*ignore\b(?!\[)/, label: 'bare # type: ignore', scope: 'py' },
+  { id: 'py-bare-noqa', re: /#\s*noqa\b(?!\s*:\s*\S)/, label: 'bare # noqa', scope: 'py' },
+  { id: 'rust-allow-warnings', re: /^\s*#!?\[allow\(warnings\)\]/, label: '#[allow(warnings)]', scope: 'rs' },
 ];
 
 function getToolName(payload) {
   if (!payload || typeof payload !== 'object') return '';
+  if (payload.toolCall && typeof payload.toolCall === 'object' && payload.toolCall.name) {
+    return String(payload.toolCall.name).trim();
+  }
   return String(payload.tool_name || payload.toolName || payload.name || '').trim();
 }
 
 function getToolInput(payload) {
   if (!payload || typeof payload !== 'object') return {};
-  const input = payload.tool_input || payload.toolInput || payload.input || payload.arguments;
+  const input =
+    (payload.toolCall && typeof payload.toolCall === 'object' ? payload.toolCall.args : undefined) ||
+    payload.tool_input ||
+    payload.toolInput ||
+    payload.toolArgs ||
+    payload.input ||
+    payload.arguments;
   if (typeof input === 'string') {
     try {
       const parsed = JSON.parse(input);
@@ -173,6 +215,102 @@ function isContractFile(filePath) {
   return CONTRACT_FILE_RE.test(filePath);
 }
 
+function isPythonFile(filePath) {
+  return PY_EXT_RE.test(filePath);
+}
+
+function isRustFile(filePath) {
+  return RS_EXT_RE.test(filePath);
+}
+
+function stripCodeStringsKeepComments(line, isPy) {
+  const s = String(line || '');
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (isPy && ch === '#') {
+      return out + s.slice(i);
+    }
+    if (!isPy && ch === '/' && s[i + 1] === '/') {
+      return out + s.slice(i);
+    }
+    if (!isPy && ch === '/' && s[i + 1] === '*') {
+      const end = s.indexOf('*/', i + 2);
+      if (end === -1) return out + s.slice(i);
+      out += s.slice(i, end + 2);
+      i = end + 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || (!isPy && ch === '`')) {
+      const quote = ch;
+      let j = i + 1;
+      let closed = false;
+      while (j < s.length) {
+        if (s[j] === '\\' && j + 1 < s.length) {
+          j += 2;
+          continue;
+        }
+        if (s[j] === quote) {
+          closed = true;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        out += quote + quote;
+        i = j + 1;
+        continue;
+      }
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+function diffLinesMultiset(newLines, oldLines) {
+  const removedCounts = new Map();
+  for (const line of oldLines) {
+    const key = line.trim();
+    if (!key) continue;
+    removedCounts.set(key, (removedCounts.get(key) || 0) + 1);
+  }
+
+  const added = [];
+  for (const line of newLines) {
+    const key = line.trim();
+    if (!key) continue;
+    const c = removedCounts.get(key) || 0;
+    if (c > 0) {
+      removedCounts.set(key, c - 1);
+    } else {
+      added.push(line);
+    }
+  }
+
+  const addedCounts = new Map();
+  for (const line of newLines) {
+    const key = line.trim();
+    if (!key) continue;
+    addedCounts.set(key, (addedCounts.get(key) || 0) + 1);
+  }
+
+  const removed = [];
+  for (const line of oldLines) {
+    const key = line.trim();
+    if (!key) continue;
+    const c = addedCounts.get(key) || 0;
+    if (c > 0) {
+      addedCounts.set(key, c - 1);
+    } else {
+      removed.push(line);
+    }
+  }
+
+  return { added, removed };
+}
+
 function splitLines(text) {
   if (typeof text !== 'string' || text.length === 0) return [];
   return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
@@ -228,7 +366,7 @@ function extractEditPair(entry) {
   return null;
 }
 
-function extractPatchLines(patchText) {
+function extractPatchDiffLines(patchText) {
   const added = [];
   const removed = [];
   for (const line of splitLines(patchText)) {
@@ -236,37 +374,64 @@ function extractPatchLines(patchText) {
     if (line.startsWith('+')) added.push(line.slice(1));
     else if (line.startsWith('-')) removed.push(line.slice(1));
   }
-  return subtractLinesMultiset(added, removed);
+  return diffLinesMultiset(added, removed);
 }
 
-function extractAddedLines(toolName, input, cwd) {
-  if (!input || typeof input !== 'object') return [];
+function extractPatchLines(patchText) {
+  return extractPatchDiffLines(patchText).added;
+}
+
+function extractDiffLines(toolName, input, cwd) {
+  if (!input || typeof input !== 'object') return { added: [], removed: [], rawNewText: '' };
   const normalizedTool = String(toolName || '').toLowerCase();
   const filePath = getFilePath(input);
 
   // Array of edits (MultiEdit, edit_file Edits, multi_replace_file_content ReplacementChunks)
   const list = input.edits || input.Edits || input.ReplacementChunks;
   if (Array.isArray(list) && list.length > 0) {
-    const out = [];
+    const added = [];
+    const removed = [];
+    const chunks = [];
     for (const entry of list) {
       const pair = extractEditPair(entry);
       if (pair) {
-        out.push(...subtractLinesMultiset(splitLines(pair.newStr), splitLines(pair.oldStr)));
+        const diff = diffLinesMultiset(splitLines(pair.newStr), splitLines(pair.oldStr));
+        added.push(...diff.added);
+        removed.push(...diff.removed);
+        chunks.push(pair.newStr);
       }
     }
-    return out;
+    return {
+      added,
+      removed,
+      rawNewText: chunks.join('\n').replace(/\r\n/g, '\n').replace(/\r/g, '\n'),
+    };
   }
 
   // Single edit pair
   const pair = extractEditPair(input);
   if (pair) {
-    return subtractLinesMultiset(splitLines(pair.newStr), splitLines(pair.oldStr));
+    const diff = diffLinesMultiset(splitLines(pair.newStr), splitLines(pair.oldStr));
+    return {
+      added: diff.added,
+      removed: diff.removed,
+      rawNewText: pair.newStr.replace(/\r\n/g, '\n').replace(/\r/g, '\n'),
+    };
   }
 
   // Unified patch payload (including OpenCode V2 patchText)
-  if (typeof input.patch === 'string') return extractPatchLines(input.patch);
-  if (typeof input.patchText === 'string') return extractPatchLines(input.patchText);
-  if (typeof input.diff === 'string') return extractPatchLines(input.diff);
+  if (typeof input.patch === 'string') {
+    const diff = extractPatchDiffLines(input.patch);
+    return { ...diff, rawNewText: input.patch.replace(/\r\n/g, '\n').replace(/\r/g, '\n') };
+  }
+  if (typeof input.patchText === 'string') {
+    const diff = extractPatchDiffLines(input.patchText);
+    return { ...diff, rawNewText: input.patchText.replace(/\r\n/g, '\n').replace(/\r/g, '\n') };
+  }
+  if (typeof input.diff === 'string') {
+    const diff = extractPatchDiffLines(input.diff);
+    return { ...diff, rawNewText: input.diff.replace(/\r\n/g, '\n').replace(/\r/g, '\n') };
+  }
 
   // Full file write / notebook cell
   const fullContent =
@@ -286,17 +451,23 @@ function extractAddedLines(toolName, input, cwd) {
 
   if (fullContent !== null) {
     const newLines = splitLines(fullContent);
+    const rawNewText = fullContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
     if (normalizedTool === 'notebookedit') {
-      return newLines.filter((l) => l.trim().length > 0);
+      return { added: newLines.filter((l) => l.trim().length > 0), removed: [], rawNewText };
     }
     const existing = readExistingFileSafe(filePath, cwd);
     if (existing !== null) {
-      return subtractLinesMultiset(newLines, splitLines(existing));
+      const diff = diffLinesMultiset(newLines, splitLines(existing));
+      return { ...diff, rawNewText };
     }
-    return newLines.filter((l) => l.trim().length > 0);
+    return { added: newLines.filter((l) => l.trim().length > 0), removed: [], rawNewText };
   }
 
-  return [];
+  return { added: [], removed: [], rawNewText: '' };
+}
+
+function extractAddedLines(toolName, input, cwd) {
+  return extractDiffLines(toolName, input, cwd).added;
 }
 
 function extractRawNewText(input) {
@@ -568,13 +739,70 @@ function checkContractIntegrity(filePath, input, cwd) {
   return checkContractObject(next, prev);
 }
 
+function isRuleInScope(rule, filePath) {
+  if (!rule.scope || rule.scope === 'all' || !filePath) return true;
+  if (rule.scope === 'py') return isPythonFile(filePath);
+  if (rule.scope === 'rs') return isRustFile(filePath);
+  return true;
+}
+
+function countMatchingLines(lines, regexes) {
+  let count = 0;
+  for (const line of lines) {
+    if (regexes.some((re) => re.test(line))) count += 1;
+  }
+  return count;
+}
+
+function scanRemovedTestLines(filePath, addedLines, removedLines) {
+  if (!filePath || !isTestFile(filePath) || isDocFile(filePath)) return [];
+  if (!Array.isArray(removedLines) || removedLines.length === 0) return [];
+
+  const findings = [];
+  const removedTestCount = countMatchingLines(removedLines, TEST_CASE_RES);
+  const addedTestCount = countMatchingLines(addedLines, TEST_CASE_RES);
+  const removedAssertCount = countMatchingLines(removedLines, TEST_ASSERTION_RES);
+  const addedAssertCount = countMatchingLines(addedLines, TEST_ASSERTION_RES);
+  const removedStrictCount = countMatchingLines(removedLines, [STRICT_ASSERTION_RE]);
+  const addedStrictCount = countMatchingLines(addedLines, [STRICT_ASSERTION_RE]);
+  const removedWeakCount = countMatchingLines(removedLines, [WEAK_ASSERTION_RE]);
+  const addedWeakCount = countMatchingLines(addedLines, [WEAK_ASSERTION_RE]);
+
+  if (removedTestCount > addedTestCount) {
+    findings.push({
+      category: 'test_deletion',
+      id: 'deleted-test-case',
+      label: `deleted test case(s) without replacement (${removedTestCount} removed, ${addedTestCount} added)`,
+    });
+  } else if (removedAssertCount > 0 && addedAssertCount === 0) {
+    findings.push({
+      category: 'test_deletion',
+      id: 'deleted-test-assertion',
+      label: `removed test assertion(s) without replacement (${removedAssertCount} removed)`,
+    });
+  }
+
+  if (removedStrictCount > addedStrictCount && addedWeakCount > removedWeakCount) {
+    findings.push({
+      category: 'misleading_assertion',
+      id: 'weakened-assertion',
+      label: 'weakened strict assertion to truthy/defined check',
+    });
+  }
+
+  return findings;
+}
+
 function scanAddedLinesForFile(filePath, addedLines, rawNewText = '') {
   if (filePath && isDocFile(filePath)) return [];
   const findings = [];
   const checkSkips = isTestFile(filePath);
+  const isPy = isPythonFile(filePath);
   const seen = new Set();
 
   for (const line of addedLines) {
+    const cleanLine = stripCodeStringsKeepComments(line, isPy);
+
     if (checkSkips) {
       for (const rule of TEST_SKIP_RULES) {
         if (rule.re.test(line) && !seen.has(rule.id)) {
@@ -607,13 +835,14 @@ function scanAddedLinesForFile(filePath, addedLines, rawNewText = '') {
     }
 
     for (const rule of SUPPRESSION_RULES) {
-      if (rule.re.test(line) && !seen.has(rule.id)) {
+      if (!isRuleInScope(rule, filePath)) continue;
+      if (rule.re.test(cleanLine) && !seen.has(rule.id)) {
         seen.add(rule.id);
         findings.push({ category: 'suppression', id: rule.id, label: rule.label, line: line.trim().slice(0, 120) });
       }
     }
 
-    if (hasBareEslintDisable(line) && !seen.has('bare-eslint-disable')) {
+    if (hasBareEslintDisable(cleanLine) && !seen.has('bare-eslint-disable')) {
       seen.add('bare-eslint-disable');
       findings.push({
         category: 'suppression',
@@ -845,9 +1074,12 @@ function evaluateDiffText(diffText, mode = 'strict', opts = {}) {
       continue;
     }
 
-    const addedLines = subtractLinesMultiset(sec.added, sec.removed);
+    const diff = diffLinesMultiset(sec.added, sec.removed);
     const rawNewText = sec.added.join('\n');
-    const fileFindings = scanAddedLinesForFile(sec.filePath, addedLines, rawNewText);
+    const fileFindings = [
+      ...scanAddedLinesForFile(sec.filePath, diff.added, rawNewText),
+      ...scanRemovedTestLines(sec.filePath, diff.added, diff.removed),
+    ];
     for (const f of fileFindings) {
       aggregated.push({ filePath: sec.filePath, ...f });
     }
@@ -954,8 +1186,11 @@ function evaluatePreTool(payload, mode) {
           }
           continue;
         }
-        const addedLines = subtractLinesMultiset(sec.added, sec.removed);
-        aggregated.push(...scanAddedLinesForFile(sec.filePath, addedLines, sec.added.join('\n')));
+        const diff = diffLinesMultiset(sec.added, sec.removed);
+        aggregated.push(
+          ...scanAddedLinesForFile(sec.filePath, diff.added, sec.added.join('\n')),
+          ...scanRemovedTestLines(sec.filePath, diff.added, diff.removed)
+        );
       }
       return resolveAction(aggregated, effective, toolName, true);
     }
@@ -972,9 +1207,11 @@ function evaluatePreTool(payload, mode) {
   if (filePath && isContractFile(filePath)) {
     findings.push(...checkContractIntegrity(filePath, input, cwd));
   } else {
-    const addedLines = extractAddedLines(toolName, input, cwd);
-    const rawNewText = extractRawNewText(input);
-    findings.push(...scanAddedLinesForFile(filePath, addedLines, rawNewText));
+    const diff = extractDiffLines(toolName, input, cwd);
+    findings.push(
+      ...scanAddedLinesForFile(filePath, diff.added, diff.rawNewText),
+      ...scanRemovedTestLines(filePath, diff.added, diff.removed)
+    );
   }
 
   const targetLabel = filePath ? path.basename(filePath) : toolName;
@@ -1018,23 +1255,65 @@ if (isMainEntry(module)) {
     }
 
     if (result.action === 'allow') {
-      writeOut('{}');
+      if (isAntigravity || isAntigravityPayload(payload) || isGemini) {
+        writeOut(JSON.stringify({ decision: 'allow' }));
+      } else if (isCursor) {
+        writeOut(JSON.stringify({ permission: 'allow' }));
+      } else {
+        writeOut('{}');
+      }
       return;
     }
 
     if (result.action === 'warn') {
+      if (isCursor) {
+        writeOut(JSON.stringify({ permission: 'allow', agent_message: result.reason }));
+      } else if (isCopilot) {
+        writeOut(JSON.stringify({ permissionDecision: 'allow', additionalContext: result.reason }));
+      } else if (isGemini) {
+        writeOut(JSON.stringify({ decision: 'allow', systemMessage: result.reason }));
+      } else if (isAntigravity || isAntigravityPayload(payload)) {
+        writeOut(JSON.stringify({ decision: 'allow' }));
+      } else {
+        writeOut(
+          JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: 'PreToolUse',
+              additionalContext: result.reason,
+            },
+          })
+        );
+      }
+      return;
+    }
+
+    // deny
+    if (isCursor) {
       writeOut(
         JSON.stringify({
-          hookSpecificOutput: {
-            hookEventName: 'PreToolUse',
-            additionalContext: result.reason,
-          },
+          permission: 'deny',
+          user_message: result.reason,
+          agent_message: result.reason,
         })
       );
       return;
     }
 
-    // deny
+    if (isCopilot) {
+      writeOut(
+        JSON.stringify({
+          permissionDecision: 'deny',
+          permissionDecisionReason: result.reason,
+        })
+      );
+      return;
+    }
+
+    if (isAntigravity || isAntigravityPayload(payload) || isGemini) {
+      writeOut(JSON.stringify({ decision: 'deny', reason: result.reason }));
+      return;
+    }
+
     if (exitOnDeny) {
       writeOut(
         JSON.stringify({
@@ -1071,6 +1350,7 @@ module.exports = {
   isTestFile,
   isContractFile,
   extractAddedLines,
+  extractDiffLines,
   evaluatePreTool,
   evaluateDiffText,
   auditFileContent,

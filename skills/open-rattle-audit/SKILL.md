@@ -22,7 +22,7 @@ Inspect every changed line (and surrounding caller/test context) specifically fo
 6. **Swallowed errors:** empty `catch {}`, `except: pass`, ignored return codes, fallback defaults hiding failures, or broad catches converting bugs into silent success.
 7. **Hidden axioms:** undocumented reliance on external APIs, clock/timezone, ordering, network reachability, filesystem permissions, env vars, third-party package behavior, or concurrency assumptions.
 
-Tip: run `node bin/open-rattle.js audit` (or `npx github:jjongguet/open-rattle audit`) for deterministic diff scanning of cheats and contract tampering.
+Tip: run `open-rattle audit` (or `node cli/open-rattle.js audit`) for deterministic diff scanning of cheats and contract tampering.
 
 ## Rattle Rationalization Table
 

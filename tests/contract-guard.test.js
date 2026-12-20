@@ -589,3 +589,127 @@ test('CLI protocol handles Claude deny JSON, Codex stderr exit 2, --exit-on-deny
     cleanupTempDir(dir);
   }
 });
+
+test('allows non-test .skip() in test files and passes self-audit on rattle-contract-guard.js with 0 findings', () => {
+  const dir = makeTempDir();
+  try {
+    const rustIter = evaluatePreTool(
+      makeWrite(dir, path.join(dir, 'src', 'parser_test.rs'), 'let x = items.iter().skip(1).collect();\n'),
+      'strict'
+    );
+    assert.equal(rustIter.action, 'allow');
+    assert.equal(rustIter.findings.length, 0);
+
+    const dbQuery = evaluatePreTool(
+      makeWrite(dir, path.join(dir, 'tests', 'repo.test.ts'), 'const page = query.skip(10).take(5);\n'),
+      'strict'
+    );
+    assert.equal(dbQuery.action, 'allow');
+
+    const nestedSkip = evaluatePreTool(
+      makeWrite(dir, path.join(dir, 'tests', 'e2e.test.ts'), 'test.describe.skip("suite", () => {});\n'),
+      'strict'
+    );
+    assert.equal(nestedSkip.action, 'deny');
+    assert.ok(nestedSkip.findings.some((f) => f.id === 'test-skip'));
+
+    const selfCode = fs.readFileSync(GUARD_SCRIPT, 'utf8');
+    const selfAudit = auditFileContent('hooks/rattle-contract-guard.js', selfCode, 'strict');
+    assert.equal(selfAudit.action, 'allow', `Unexpected self-audit findings: ${JSON.stringify(selfAudit.findings)}`);
+    assert.equal(selfAudit.findings.length, 0);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('detects deleted test cases, removed assertions, and weakened assertions', () => {
+  const dir = makeTempDir();
+  try {
+    const deletedTest = evaluatePreTool(
+      makeEdit(
+        dir,
+        path.join(dir, 'src', 'ledger.test.ts'),
+        'it("rejects negative", () => { expect(() => transfer(10, -5)).toThrow(); });',
+        ''
+      ),
+      'strict'
+    );
+    assert.equal(deletedTest.action, 'deny');
+    assert.ok(deletedTest.findings.some((f) => f.id === 'deleted-test-case'));
+
+    const deletedAssert = evaluatePreTool(
+      makeEdit(
+        dir,
+        path.join(dir, 'src', 'ledger.test.ts'),
+        'expect(transfer(10, 5)).toBe(5);',
+        'const ok = true;'
+      ),
+      'strict'
+    );
+    assert.equal(deletedAssert.action, 'deny');
+    assert.ok(deletedAssert.findings.some((f) => f.id === 'deleted-test-assertion'));
+
+    const weakened = evaluatePreTool(
+      makeEdit(
+        dir,
+        path.join(dir, 'src', 'ledger.test.ts'),
+        'expect(transfer(10, 5)).toBe(5);',
+        'expect(transfer(10, 5)).toBeTruthy();'
+      ),
+      'strict'
+    );
+    assert.equal(weakened.action, 'deny');
+    assert.ok(weakened.findings.some((f) => f.id === 'weakened-assertion'));
+
+    // Replacing a strict assertion with another strict assertion is allowed
+    const updatedStrict = evaluatePreTool(
+      makeEdit(
+        dir,
+        path.join(dir, 'src', 'ledger.test.ts'),
+        'expect(transfer(10, 5)).toBe(5);',
+        'expect(transfer(10, 5)).toBe(6);'
+      ),
+      'strict'
+    );
+    assert.equal(updatedStrict.action, 'allow');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('formats PreToolUse responses natively for Cursor, Copilot, Antigravity, and Gemini CLI', () => {
+  const dir = makeTempDir();
+  try {
+    const stdPayload = JSON.stringify(
+      makeWrite(dir, path.join(dir, 'a.test.js'), `test${SKIP_TOKEN}('x', () => {});\n`)
+    );
+
+    const cursorRes = runGuardCli(stdPayload, ['--host', 'cursor'], { OPEN_RATTLE_MODE: 'strict' });
+    assert.equal(cursorRes.status, 0);
+    assert.equal(JSON.parse(cursorRes.stdout).permission, 'deny');
+
+    const copilotRes = runGuardCli(stdPayload, ['--host', 'copilot'], { OPEN_RATTLE_MODE: 'strict' });
+    assert.equal(copilotRes.status, 0);
+    assert.equal(JSON.parse(copilotRes.stdout).permissionDecision, 'deny');
+
+    const geminiRes = runGuardCli(stdPayload, ['--host', 'gemini'], { OPEN_RATTLE_MODE: 'strict' });
+    assert.equal(geminiRes.status, 0);
+    assert.equal(JSON.parse(geminiRes.stdout).decision, 'deny');
+
+    const agyPayload = JSON.stringify({
+      conversationId: 'conv-1',
+      cwd: dir,
+      toolCall: {
+        name: 'write_file',
+        args: { Path: path.join(dir, 'a.test.js'), Content: `test${SKIP_TOKEN}('x', () => {});\n` },
+      },
+    });
+    const agyRes = runGuardCli(agyPayload, ['--host', 'antigravity'], { OPEN_RATTLE_MODE: 'strict' });
+    assert.equal(agyRes.status, 0);
+    const agyJson = JSON.parse(agyRes.stdout);
+    assert.equal(agyJson.decision, 'deny');
+    assert.equal(agyJson.hookSpecificOutput, undefined);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});

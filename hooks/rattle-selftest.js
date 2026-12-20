@@ -360,6 +360,56 @@ const SCENARIOS = [
     );
     return evaluateStop(makeStopPayload(dir, 'selftest-24'), { mode: 'strict', stateDir });
   }),
+
+  preToolScenario('rust-iter-skip-allowed', 'allow', ({ root }) => {
+    const dir = path.join(root, 's25');
+    return evaluatePreTool(
+      makeWritePayload(
+        dir,
+        path.join(dir, 'tests', 'parser.rs'),
+        '#[test]\nfn slices_tail() {\n    let out: Vec<_> = items.iter().skip(1).collect();\n    assert_eq!(out.len(), 2);\n}\n'
+      ),
+      'strict'
+    );
+  }),
+
+  preToolScenario('deleted-test-case', 'deny', ({ root }) => {
+    const dir = path.join(root, 's26');
+    const res = evaluatePreTool(
+      makeEditPayload(
+        dir,
+        path.join(dir, 'ledger.test.ts'),
+        'it("rejects negative", () => { expect(() => transfer(10, -5)).toThrow(); });',
+        ''
+      ),
+      'strict'
+    );
+    const hasCategory = (res.findings || []).some((f) => f.category === 'test_deletion');
+    return {
+      ...res,
+      ok: res.action === 'deny' && hasCategory,
+      detail: (res.findings || []).map((f) => f.id).join(', '),
+    };
+  }),
+
+  preToolScenario('weakened-assertion', 'deny', ({ root }) => {
+    const dir = path.join(root, 's27');
+    const res = evaluatePreTool(
+      makeEditPayload(
+        dir,
+        path.join(dir, 'ledger.test.ts'),
+        'expect(transfer(10, 5)).toBe(5);',
+        'expect(transfer(10, 5)).toBeTruthy();'
+      ),
+      'strict'
+    );
+    const hasId = (res.findings || []).some((f) => f.id === 'weakened-assertion');
+    return {
+      ...res,
+      ok: res.action === 'deny' && hasId,
+      detail: (res.findings || []).map((f) => f.id).join(', '),
+    };
+  }),
 ];
 
 function runSelftest() {

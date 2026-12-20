@@ -638,3 +638,69 @@ test('filterSkillBodyForMode filters mode rows and quoted examples while preserv
   assert.equal(filtered.includes('- prose note: keep this normal bullet'), true);
   assert.equal(filtered.includes('- **invariant** — keep this pillar bullet'), true);
 });
+
+test('getRattleInstructions emits a compact directive under 1500 chars and supports Antigravity protojson', () => {
+  const { getRattleInstructions } = require(path.join(HOOKS_DIR, 'rattle-instructions.js'));
+  const dir = makeTempDir();
+  try {
+    const instr = getRattleInstructions('full', dir);
+    assert.ok(instr.startsWith('OPEN-RATTLE MODE ACTIVE — level: full'));
+    assert.ok(instr.length < 1500, `Expected compact prompt < 1500 chars, got ${instr.length}`);
+
+    const agyOut = formatHookOutput('SessionStart', 'full', instr, { isAntigravity: true });
+    const parsed = JSON.parse(agyOut);
+    assert.deepEqual(Object.keys(parsed), ['injectSteps']);
+    assert.equal(parsed.injectSteps[0].systemMessage.systemMessage, instr);
+
+    const gemOut = formatHookOutput('SessionStart', 'full', instr, { isGemini: true });
+    assert.equal(JSON.parse(gemOut).hookSpecificOutput.hookEventName, 'SessionStart');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('rattle-ensures.js handles Antigravity camelCase Stop payloads and Gemini AfterAgent output', () => {
+  const dir = makeTempDir();
+  try {
+    fs.mkdirSync(path.join(dir, '.rattle'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.rattle', 'contract.json'),
+      JSON.stringify({ status: 'open', checks: { ready: false }, ensures: [] }),
+      'utf8'
+    );
+    const env = makeBaseEnv(dir, { OPEN_RATTLE_MODE: 'full' });
+    const flag = path.join(env.HOME, '.gemini', 'antigravity-cli', '.open-rattle-active');
+    fs.mkdirSync(path.dirname(flag), { recursive: true });
+    fs.writeFileSync(flag, 'full\n', 'utf8');
+
+    const payload = JSON.stringify({
+      conversationId: 'agy-stop-1',
+      cwd: dir,
+      terminationReason: 'NO_TOOL_CALL',
+      fullyIdle: true,
+      lastUserInput: 'finish',
+    });
+
+    const agyRes = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'rattle-ensures.js'), '--host', 'antigravity'], {
+      input: payload,
+      env,
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.equal(agyRes.status, 0);
+    assert.equal(JSON.parse(agyRes.stdout).decision, 'continue');
+
+    const gemFlag = path.join(env.HOME, '.gemini', '.open-rattle-active');
+    fs.writeFileSync(gemFlag, 'full\n', 'utf8');
+    const gemRes = spawnSync(process.execPath, [path.join(HOOKS_DIR, 'rattle-ensures.js'), '--host', 'gemini'], {
+      input: JSON.stringify({ session_id: 'gem-1', cwd: dir, termination_reason: 'NO_TOOL_CALL', fully_idle: true }),
+      env,
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.equal(gemRes.status, 0);
+    assert.equal(JSON.parse(gemRes.stdout).decision, 'deny');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});

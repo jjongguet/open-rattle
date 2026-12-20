@@ -3,19 +3,25 @@
   "hooks": {
     "sessionStart": [
       {
-        "command": "node ./hooks/rattle-activate.js",
+        "command": "node ./hooks/rattle-activate.js --host cursor",
         "timeout": 15
       }
     ],
     "beforeSubmitPrompt": [
       {
-        "command": "node ./hooks/rattle-mode-tracker.js",
+        "command": "node ./hooks/rattle-mode-tracker.js --host cursor",
         "timeout": 15
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "node ./hooks/rattle-contract-guard.js --host cursor",
+        "timeout": 8
       }
     ],
     "stop": [
       {
-        "command": "node ./hooks/rattle-ensures.js",
+        "command": "node ./hooks/rattle-ensures.js --host cursor",
         "timeout": 25
       }
     ]

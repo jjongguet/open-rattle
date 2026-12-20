@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const cursorHooks = require('./cursor-hooks');
+const geminiHooks = require('./gemini-hooks');
 const { probeAgents } = require('./probe-agents');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -22,15 +23,15 @@ const NPX_CACHE_WARNING =
 const RULE_TARGETS = {
   'agents-md': { source: 'AGENTS.md', dest: 'AGENTS.md' },
   'cursor-rules': {
-    source: '.cursor/rules/open-rattle.mdc',
+    source: 'adapters/rules/cursor/open-rattle.mdc',
     dest: '.cursor/rules/open-rattle.mdc',
   },
   windsurf: {
-    source: '.windsurf/rules/open-rattle.md',
+    source: 'adapters/rules/windsurf/open-rattle.md',
     dest: '.windsurf/rules/open-rattle.md',
   },
   cline: {
-    source: '.clinerules/open-rattle.md',
+    source: 'adapters/rules/cline/open-rattle.md',
     dest: '.clinerules/open-rattle.md',
   },
   'copilot-chat': {
@@ -38,15 +39,15 @@ const RULE_TARGETS = {
     dest: '.github/copilot-instructions.md',
   },
   kiro: {
-    source: '.kiro/steering/open-rattle.md',
+    source: 'adapters/rules/kiro/open-rattle.md',
     dest: '.kiro/steering/open-rattle.md',
   },
   'qoder-rules': {
-    source: '.qoder/rules/open-rattle.md',
+    source: 'adapters/rules/qoder/open-rattle.md',
     dest: '.qoder/rules/open-rattle.md',
   },
   'antigravity-rules': {
-    source: '.agents/rules/open-rattle.md',
+    source: 'adapters/rules/antigravity/open-rattle.md',
     dest: '.agents/rules/open-rattle.md',
   },
   zed: { source: 'AGENTS.md', dest: 'AGENTS.md' },
@@ -61,7 +62,6 @@ const PLUGIN_COMMANDS = {
   omo: `git clone ${REPO_URL} ~/.local/share/open-rattle  # register pi-extension/ (OmO 5.0) or .opencode/plugins/`,
   pi: `git clone ${REPO_URL} ~/.local/share/open-rattle && pi --extension ~/.local/share/open-rattle/pi-extension`,
   hermes: `hermes plugins install ${REPO_SLUG} --enable`,
-  gemini: `gemini extensions install ${REPO_URL}`,
   copilot: `copilot plugin install ${REPO_SLUG}`,
   antigravity: `agy plugin install ${REPO_SLUG}`,
   goose: `git clone ${REPO_URL} ~/.local/share/open-rattle  # point Goose at plugin.json & skills/`,
@@ -74,8 +74,11 @@ const AUTO_RULE_ALIAS = {
 function getAvailableTargets() {
   return [
     'auto',
+    'all',
     'cursor',
     'cursor-hooks',
+    'gemini',
+    'gemini-hooks',
     'opencode',
     ...Object.keys(RULE_TARGETS),
     ...Object.keys(PLUGIN_COMMANDS),
@@ -254,6 +257,79 @@ function installCursorTarget(agent, opts) {
   };
 }
 
+function installGeminiTarget(agent, opts) {
+  const cwd = opts.cwd || process.cwd();
+  const env = opts.env || process.env;
+  const scope = opts.project ? 'project' : 'user';
+  const dryRun = Boolean(opts.dryRun);
+  const targetPath = geminiHooks.settingsPath(scope, cwd, env);
+
+  if (dryRun) {
+    return {
+      status: 'dry-run',
+      agent,
+      scope,
+      target: targetPath,
+      would_overwrite: fs.existsSync(targetPath),
+    };
+  }
+
+  const res = geminiHooks.install(scope, cwd, env);
+  return {
+    status: 'installed',
+    agent,
+    scope,
+    target: res.path,
+  };
+}
+
+function runAllInstall(opts) {
+  const cwd = opts.cwd || process.cwd();
+  const env = opts.env || process.env;
+  const scope = opts.project ? 'project' : 'user';
+  const dryRun = Boolean(opts.dryRun);
+  const force = Boolean(opts.force);
+  const agents = probeAgents(opts.probeOpts || { env });
+  const detected = agents.filter((agent) => agent.installed);
+  const installed = [];
+  const manual = [];
+
+  for (const agent of detected) {
+    if (agent.id === 'cursor') {
+      installed.push(installCursorTarget('cursor', { cwd, project: opts.project, dryRun }));
+    } else if (agent.id === 'gemini') {
+      installed.push(installGeminiTarget('gemini', { cwd, env, project: opts.project, dryRun }));
+    } else if (agent.id === 'opencode') {
+      installed.push(installOpenCodeTarget({ cwd, env, project: opts.project, dryRun, force }));
+    } else if (Object.prototype.hasOwnProperty.call(PLUGIN_COMMANDS, agent.id)) {
+      manual.push({
+        id: agent.id,
+        name: agent.name,
+        command: PLUGIN_COMMANDS[agent.id],
+      });
+    } else {
+      const ruleId = AUTO_RULE_ALIAS[agent.id] || agent.id;
+      if (Object.prototype.hasOwnProperty.call(RULE_TARGETS, ruleId)) {
+        manual.push({
+          id: agent.id,
+          name: agent.name,
+          command: `open-rattle install ${ruleId}`,
+        });
+      }
+    }
+  }
+
+  return {
+    mode: 'all',
+    status: dryRun ? 'dry-run' : 'installed',
+    scope,
+    dry_run: dryRun,
+    detected,
+    installed,
+    manual,
+  };
+}
+
 function runAutoInspect(opts) {
   const cwd = opts.cwd || process.cwd();
   const scope = opts.project ? 'project' : 'user';
@@ -281,6 +357,18 @@ function runAutoInspect(opts) {
         type: 'hooks',
         command: `open-rattle install cursor${flag}`,
         target: cursorHooks.hooksPath(scope, cwd),
+        status: 'recommended',
+      };
+    }
+
+    if (agent.id === 'gemini') {
+      const flag = opts.project ? ' --project' : '';
+      return {
+        id: agent.id,
+        name: agent.name,
+        type: 'hooks',
+        command: `open-rattle install gemini${flag}`,
+        target: geminiHooks.settingsPath(scope, cwd, opts.env || process.env),
         status: 'recommended',
       };
     }
@@ -327,12 +415,20 @@ function runAutoInspect(opts) {
 function installAgent(target = 'auto', opts = {}) {
   const normalized = String(target || 'auto').trim().toLowerCase();
 
+  if (normalized === 'all') {
+    return runAllInstall(opts);
+  }
+
   if (normalized === 'auto') {
     return runAutoInspect(opts);
   }
 
   if (normalized === 'cursor' || normalized === 'cursor-hooks') {
     return installCursorTarget(normalized, opts);
+  }
+
+  if (normalized === 'gemini' || normalized === 'gemini-hooks') {
+    return installGeminiTarget(normalized, opts);
   }
 
   if (normalized === 'opencode') {
@@ -360,6 +456,31 @@ function installAgent(target = 'auto', opts = {}) {
 }
 
 function formatInstallResult(result) {
+  if (result.mode === 'all') {
+    const lines = [];
+    if (result.detected.length === 0) {
+      return 'No supported AI coding agents detected.\nRun `open-rattle detect` or `open-rattle install <target>`.';
+    }
+    if (result.installed.length > 0) {
+      lines.push(result.dry_run ? '[dry-run] Would configure native hooks/shims:' : 'Configured native hooks/shims:');
+      for (const item of result.installed) {
+        const note = item.status === 'skipped' ? ` (skipped: ${item.reason})` : '';
+        lines.push(`  [${item.status}] ${item.agent} -> ${item.target}${note}`);
+      }
+    } else {
+      lines.push('No direct hook/shim agents detected for automatic user-scope setup.');
+    }
+    if (result.manual.length > 0) {
+      lines.push('');
+      lines.push('Additional detected agents (run these once inside each host):');
+      for (const item of result.manual) {
+        lines.push(`  ${item.name} (${item.id}):`);
+        lines.push(`    ${item.command}`);
+      }
+    }
+    return lines.join('\n');
+  }
+
   if (result.mode === 'auto') {
     if (result.detected.length === 0) {
       return [
@@ -423,6 +544,9 @@ function parseCliArgs(args) {
   for (const arg of args) {
     if (arg === '--project') {
       project = true;
+    } else if (arg === '--all') {
+      target = 'all';
+      targetSet = true;
     } else if (arg === '--dry-run') {
       dryRun = true;
     } else if (arg === '--force') {

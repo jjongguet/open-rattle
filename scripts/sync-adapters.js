@@ -8,14 +8,14 @@ const openclaw = require('./build-openclaw-skills');
 const ROOT = path.resolve(__dirname, '..');
 
 const DEFAULT_FRONTMATTER = {
-  '.cursor/rules/open-rattle.mdc': [
+  'adapters/rules/cursor/open-rattle.mdc': [
     '---',
     'description: open-rattle contract-first engineering mode. Lock requires/ensures/invariants before coding and never fake a pass.',
     'globs:',
     'alwaysApply: true',
     '---',
   ].join('\n'),
-  '.kiro/steering/open-rattle.md': [
+  'adapters/rules/kiro/open-rattle.md': [
     '---',
     'title: open-rattle contract-first engineering mode',
     'inclusion: always',
@@ -24,13 +24,14 @@ const DEFAULT_FRONTMATTER = {
 };
 
 const RULE_TARGETS = [
-  { rel: '.cursor/rules/open-rattle.mdc', frontmatter: true },
-  { rel: '.windsurf/rules/open-rattle.md', frontmatter: false },
-  { rel: '.clinerules/open-rattle.md', frontmatter: false },
-  { rel: '.agents/rules/open-rattle.md', frontmatter: false },
-  { rel: '.qoder/rules/open-rattle.md', frontmatter: false },
+  { rel: 'adapters/rules/cursor/open-rattle.mdc', frontmatter: true },
+  { rel: 'adapters/rules/windsurf/open-rattle.md', frontmatter: false },
+  { rel: 'adapters/rules/cline/open-rattle.md', frontmatter: false },
+  { rel: 'adapters/rules/antigravity/open-rattle.md', frontmatter: false },
+  { rel: 'adapters/rules/qoder/open-rattle.md', frontmatter: false },
+  { rel: 'adapters/rules/kiro/open-rattle.md', frontmatter: true },
   { rel: '.github/copilot-instructions.md', frontmatter: false },
-  { rel: '.kiro/steering/open-rattle.md', frontmatter: true },
+  { rel: 'rules/AGENTS.md', frontmatter: false },
 ];
 
 function readNormalized(filePath) {

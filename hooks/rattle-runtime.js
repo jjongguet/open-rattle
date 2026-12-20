@@ -12,17 +12,63 @@ const {
 } = require('./rattle-config');
 
 const FLAG_FILE = '.open-rattle-active';
+const EXPLICIT_HOSTS = new Set([
+  'claude',
+  'codex',
+  'cursor',
+  'copilot',
+  'antigravity',
+  'gemini',
+  'qoder',
+  'codebuddy',
+]);
 
-function detectHost(env = process.env) {
+function getExplicitHost(argv = process.argv) {
+  if (!Array.isArray(argv)) return '';
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = String(argv[i] || '');
+    if (arg === '--host' && i + 1 < argv.length) {
+      const val = String(argv[i + 1] || '').trim().toLowerCase();
+      if (EXPLICIT_HOSTS.has(val)) return val;
+    } else if (arg.startsWith('--host=')) {
+      const val = arg.slice('--host='.length).trim().toLowerCase();
+      if (EXPLICIT_HOSTS.has(val)) return val;
+    }
+  }
+  return '';
+}
+
+function isAntigravityPayload(payload) {
+  return Boolean(
+    payload &&
+      typeof payload === 'object' &&
+      (payload.conversationId ||
+        payload.workspacePaths ||
+        payload.artifactDirectoryPath ||
+        payload.toolCall ||
+        payload.terminationReason)
+  );
+}
+
+function detectHost(env = process.env, argv = process.argv) {
+  const explicit = getExplicitHost(argv);
   const pluginRoot = typeof env.CLAUDE_PLUGIN_ROOT === 'string' ? env.CLAUDE_PLUGIN_ROOT : '';
   const segments = pluginRoot ? pluginRoot.split(/[\\/]+/) : [];
   const isCopilot =
-    Boolean(env.COPILOT_PLUGIN_DATA) ||
-    (segments.includes('agent-plugins') && pluginRoot.toLowerCase().includes('.vscode'));
-  const isCodex = !isCopilot && Boolean(env.PLUGIN_DATA);
-  const isQoder = !isCopilot && !isCodex && Boolean(env.QODER_SESSION_ID);
-  const isCodeBuddy = !isCopilot && !isCodex && !isQoder && Boolean(env.CODEBUDDY_PLUGIN_ROOT);
-  const isCursor = !isCopilot && !isCodex && !isQoder && !isCodeBuddy && Boolean(env.CURSOR_VERSION);
+    explicit === 'copilot' ||
+    (!explicit &&
+      (Boolean(env.COPILOT_PLUGIN_DATA) ||
+        (segments.includes('agent-plugins') && pluginRoot.toLowerCase().includes('.vscode'))));
+  const isCodex = explicit === 'codex' || (!explicit && !isCopilot && Boolean(env.PLUGIN_DATA));
+  const isQoder = explicit === 'qoder' || (!explicit && !isCopilot && !isCodex && Boolean(env.QODER_SESSION_ID));
+  const isCodeBuddy =
+    explicit === 'codebuddy' ||
+    (!explicit && !isCopilot && !isCodex && !isQoder && Boolean(env.CODEBUDDY_PLUGIN_ROOT));
+  const isCursor =
+    explicit === 'cursor' ||
+    (!explicit && !isCopilot && !isCodex && !isQoder && !isCodeBuddy && Boolean(env.CURSOR_VERSION));
+  const isAntigravity = explicit === 'antigravity';
+  const isGemini = explicit === 'gemini';
 
   let host = 'claude';
   let stateDir;
@@ -31,7 +77,7 @@ function detectHost(env = process.env) {
     stateDir = env.COPILOT_PLUGIN_DATA || env.CLAUDE_CONFIG_DIR || getClaudeDir();
   } else if (isCodex) {
     host = 'codex';
-    stateDir = env.PLUGIN_DATA;
+    stateDir = env.PLUGIN_DATA || path.join(os.homedir(), '.codex');
   } else if (isQoder) {
     host = 'qoder';
     stateDir = env.QODER_CONFIG_DIR || getQoderDir();
@@ -41,6 +87,12 @@ function detectHost(env = process.env) {
   } else if (isCursor) {
     host = 'cursor';
     stateDir = path.join(os.homedir(), '.cursor');
+  } else if (isAntigravity) {
+    host = 'antigravity';
+    stateDir = path.join(os.homedir(), '.gemini', 'antigravity-cli');
+  } else if (isGemini) {
+    host = 'gemini';
+    stateDir = env.GEMINI_CLI_HOME || path.join(os.homedir(), '.gemini');
   } else {
     stateDir = env.CLAUDE_CONFIG_DIR || getClaudeDir();
   }
@@ -65,6 +117,8 @@ function detectHost(env = process.env) {
     isQoder,
     isCodeBuddy,
     isCursor,
+    isAntigravity,
+    isGemini,
     stateDir,
     statePath,
     projectDir,
@@ -72,13 +126,15 @@ function detectHost(env = process.env) {
   };
 }
 
-const currentHost = detectHost(process.env);
+const currentHost = detectHost(process.env, process.argv);
 const {
   isCopilot,
   isCodex,
   isQoder,
   isCodeBuddy,
   isCursor,
+  isAntigravity,
+  isGemini,
   stateDir,
   statePath,
   projectStatePath,
@@ -135,6 +191,20 @@ function writeOut(text) {
 
 function formatHookOutput(event, mode, context = '', hostInfo = currentHost) {
   const text = typeof context === 'string' ? context : '';
+  if (hostInfo.isAntigravity) {
+    if (!text) return JSON.stringify({});
+    return JSON.stringify({
+      injectSteps: [{ systemMessage: { systemMessage: text } }],
+    });
+  }
+  if (hostInfo.isGemini) {
+    return JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: event,
+        additionalContext: text,
+      },
+    });
+  }
   if (hostInfo.isCopilot) {
     if (event === 'SessionStart') {
       return JSON.stringify({ additionalContext: text });
@@ -216,12 +286,16 @@ function readStdinWithFallback(timeoutMs = 1000, cb = () => {}) {
 
 module.exports = {
   FLAG_FILE,
+  getExplicitHost,
+  isAntigravityPayload,
   detectHost,
   isCopilot,
   isCodex,
   isQoder,
   isCodeBuddy,
   isCursor,
+  isAntigravity,
+  isGemini,
   stateDir,
   statePath,
   projectStatePath,
