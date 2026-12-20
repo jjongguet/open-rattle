@@ -7,6 +7,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import stat
 import subprocess
 import time
@@ -2277,25 +2278,63 @@ def _run_ensures_rules(
         rule_cwd = (cwd / str(rule["cwd"])).resolve() if isinstance(rule.get("cwd"), str) and rule["cwd"].strip() else cwd
         expect_exit = rule["expect_exit"] if isinstance(rule.get("expect_exit"), int) and not isinstance(rule.get("expect_exit"), bool) else 0
         try:
-            proc = subprocess.run(
-                cmd,
-                shell=True,
-                cwd=str(rule_cwd),
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
+            popen_kwargs: Dict[str, Any] = {
+                "shell": True,
+                "cwd": str(rule_cwd),
+                "stdout": subprocess.PIPE,
+                "stderr": subprocess.PIPE,
+                "text": True,
+            }
+            if os.name == "nt":
+                popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            else:
+                popen_kwargs["start_new_session"] = True
+            proc_obj = subprocess.Popen(cmd, **popen_kwargs)
+            try:
+                stdout, stderr = proc_obj.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                if os.name == "nt":
+                    try:
+                        subprocess.run(
+                            ["taskkill", "/T", "/F", "/PID", str(proc_obj.pid)],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            timeout=5,
+                        )
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+                else:
+                    try:
+                        os.killpg(proc_obj.pid, signal.SIGKILL)
+                    except OSError:
+                        pass
+                try:
+                    proc_obj.kill()
+                except OSError:
+                    pass
+                for stream in (proc_obj.stdout, proc_obj.stderr):
+                    if stream is not None:
+                        try:
+                            stream.close()
+                        except OSError:
+                            pass
+                try:
+                    proc_obj.wait(timeout=1)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+                raise
+            stdout = stdout or ""
+            stderr = stderr or ""
+            returncode = proc_obj.returncode
             rule_errors: List[str] = []
-            if proc.returncode != expect_exit:
-                rule_errors.append(f"exit {proc.returncode} (expected {expect_exit})")
-            stdout = proc.stdout or ""
-            stderr = proc.stderr or ""
+            if returncode != expect_exit:
+                rule_errors.append(f"exit {returncode} (expected {expect_exit})")
             if isinstance(rule.get("expect_stdout_contains"), str) and rule["expect_stdout_contains"] not in stdout:
                 rule_errors.append(f'stdout missing "{rule["expect_stdout_contains"]}"')
             if isinstance(rule.get("expect_stdout_eq"), str):
                 if stdout.rstrip("\r\n") != rule["expect_stdout_eq"].rstrip("\r\n"):
                     rule_errors.append("stdout mismatch")
-            if proc.returncode == expect_exit and expect_exit == 0:
+            if returncode == expect_exit and expect_exit == 0:
                 truth = _parse_test_runner_truth(f"{stdout}\n{stderr}")
                 failed_cnt = truth["failed"]
                 skipped_cnt = truth["skipped"]
