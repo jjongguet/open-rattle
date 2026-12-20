@@ -25,6 +25,8 @@ SKILL_COMMANDS = _root.SKILL_COMMANDS
 filter_skill_body_for_mode = _root.filter_skill_body_for_mode
 build_injected_context = _root.build_injected_context
 _pre_llm_call = _root._pre_llm_call
+_skills_dir = _root._skills_dir
+evaluate_pre_tool = _root.evaluate_pre_tool
 rewrite_gateway_command = _root.rewrite_gateway_command
 
 __all__ = [
@@ -33,5 +35,7 @@ __all__ = [
     "filter_skill_body_for_mode",
     "build_injected_context",
     "_pre_llm_call",
+    "_skills_dir",
+    "evaluate_pre_tool",
     "rewrite_gateway_command",
 ]

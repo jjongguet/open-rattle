@@ -107,7 +107,7 @@ function getDefaultMode() {
   const envMode = normalizeMode(process.env.OPEN_RATTLE_DEFAULT_MODE);
   if (envMode) return envMode;
   const cfg = readConfigObjectSafe();
-  const cfgMode = normalizeMode(cfg.defaultMode);
+  const cfgMode = normalizeMode(cfg.defaultMode || cfg.default_mode);
   return cfgMode || DEFAULT_MODE;
 }
 

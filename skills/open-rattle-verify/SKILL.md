@@ -10,19 +10,28 @@ Run the open-goal verification loop for `$ARGUMENTS` (or the current uncommitted
 
 ## Rules (never violate)
 
-- **No cheating to green:** never weaken an `ensures` clause, loosen a test assertion, silently tighten a `requires` clause, or add `.skip`, `.only`, `xit`, `xtest`, `#[ignore]`, `@pytest.mark.skip`, `@unittest.skip`, `t.Skip`, `@ts-ignore`, `@ts-nocheck`, bare `# type: ignore`, bare `eslint-disable`, `#[allow(warnings)]`, or cheating mocks.
+- **No cheating to green:** never weaken an `ensures` clause, loosen a test assertion, silently tighten a `requires` clause, or add `.skip`, `.only`, `xit`, `xtest`, `#[ignore]`, `@pytest.mark.skip`, `@pytest.mark.xfail`, `pytest.skip(`, `test.fixme(`, `@unittest.skip`, `t.Skip`, `t.SkipNow`, `@ts-ignore`, `@ts-nocheck`, bare `# type: ignore`, bare `# noqa`, bare `eslint-disable`, `#[allow(warnings)]`, or cheating mocks.
 - **No self-reported passes:** a goal closes **only** when a real command or assertion executes and passes in this session.
 - **No hidden gaps:** if a check fails, fix the root cause (only when asked/authorized to fix) or leave the goal explicitly open with the exact failure reason. If a check cannot run (missing credentials, hardware, external service), keep it in `Open goals:`.
-- **No vacuous checks:** flag tautologies, swallowed errors, or checks that can pass while the claimed behavior is broken.
+- **No vacuous checks:** flag tautologies, `|| true` assertions, swallowed errors, or checks that can pass while the claimed behavior is broken.
+
+## Rattle Rationalization Table
+
+| Excuse | Reality |
+| --- | --- |
+| "It passed before compaction / earlier in the thread." | Re-run the check now; stale results do not close open goals. |
+| "Skip the failing test and ship the rest." | Skipped tests leave the goal open and violate the anti-cheating invariant. |
+| "Mark `status: done` with `open_goals` still listed." | Non-empty `open_goals` must be closed by real verification or escalated as `blocked`/`deferred`. |
+| "Loosen the assertion to match the new output." | Only an explicit spec change authorizes changing `ensures`. |
 
 ## Steps
 
 1. **Inventory open goals** from:
    - The current diff / changed files (`git status`, `git diff`, or specified `$ARGUMENTS`).
-   - Any active `.rattle/contract.json` (`status`, `checks`, `ensures`).
+   - Any active `.rattle/contract.json` (`status`, `checks`, `open_goals`, `ensures`).
    - Any repo-level `rattle.toml` (`[[ensures]]`, `mode`, `[circuit_breaker]`).
    - Any explicit `requires` / `ensures` / `invariant` clauses in the task or PR.
-2. **Run real verification commands** (test suite, typecheck, linter, CLI smoke check, `npx @jjongguet/open-rattle check`, or declared `ensures` commands). Record exact command lines and exit codes / pass-fail counts.
+2. **Run real verification commands** (test suite, typecheck, linter, CLI smoke check, `open-rattle check`, `open-rattle audit`, or declared `ensures` commands). Record exact command lines and exit codes / pass-fail counts.
 3. **Audit the result honestly:**
    - Confirm each closed goal actually exercised the behavior under change (not skipped, mocked away, or silently passing).
    - Check that no test assertions were weakened or suppressions introduced to get green.

@@ -218,6 +218,7 @@ function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET
         cmd,
         ok: false,
         exitCode: null,
+        duration_ms: 0,
         error: `total ensures budget (${Math.round(totalBudgetMs / 1000)}s) exceeded`,
       });
       continue;
@@ -233,6 +234,7 @@ function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET
 
     // shell: true uses /bin/sh -c on Unix and cmd.exe /d /s /c with windowsVerbatimArguments on Windows,
     // avoiding libuv escaping quotes in commands like `node -e "process.exit(1)"`.
+    const ruleStartMs = Date.now();
     const proc = spawnSync(cmd, {
       shell: true,
       cwd: ruleCwd,
@@ -241,6 +243,7 @@ function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET
       maxBuffer: 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    const duration_ms = Math.max(0, Date.now() - ruleStartMs);
 
     const stdout = typeof proc.stdout === 'string' ? proc.stdout : '';
     const stderrSnippet = trimStderrSnippet(proc.stderr);
@@ -273,11 +276,11 @@ function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET
 
     if (errors.length === 0) {
       passed += 1;
-      results.push({ name, cmd, ok: true, exitCode: proc.status });
+      results.push({ name, cmd, ok: true, exitCode: proc.status, duration_ms });
     } else {
       failed += 1;
       const errDetail = stderrSnippet ? `${errors.join('; ')} | stderr: ${stderrSnippet}` : errors.join('; ');
-      results.push({ name, cmd, ok: false, exitCode: proc.status, error: errDetail });
+      results.push({ name, cmd, ok: false, exitCode: proc.status, duration_ms, error: errDetail });
     }
   }
 
@@ -287,6 +290,63 @@ function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET
     failed,
     results,
     elapsedMs: Date.now() - startMs,
+  };
+}
+
+function extractOpenGoals(contract) {
+  if (!contract || !Array.isArray(contract.open_goals)) return [];
+  return contract.open_goals
+    .map((item) => (typeof item === 'string' ? item.trim() : item == null ? '' : String(item).trim()))
+    .filter(Boolean);
+}
+
+function runContractCheck(cwd = process.cwd()) {
+  const tomlInfo = loadRattleToml(cwd);
+  const contractInfo = loadContract(cwd);
+  const hasContract = Boolean(tomlInfo || contractInfo);
+
+  const contract = contractInfo ? contractInfo.contract : null;
+  const status = contract && typeof contract.status === 'string' ? contract.status.trim().toLowerCase() : '';
+  const isExempt = status === 'blocked' || status === 'deferred';
+
+  const unmetChecks =
+    status === 'open' && contract && contract.checks && typeof contract.checks === 'object'
+      ? Object.entries(contract.checks)
+          .filter(([, v]) => v !== true)
+          .map(([k]) => k)
+      : [];
+
+  const openGoals =
+    !isExempt && (status === 'open' || status === 'done' || status === 'closed')
+      ? extractOpenGoals(contract)
+      : [];
+
+  const rules = combineEnsures(tomlInfo ? tomlInfo.config : null, contract);
+  const execRoot = (contractInfo && contractInfo.root) || (tomlInfo && tomlInfo.root) || cwd;
+  const budgetSecs =
+    (tomlInfo && tomlInfo.config && tomlInfo.config.circuit_breaker.total_ensures_budget_secs) ||
+    DEFAULT_BUDGET_SECS;
+
+  const run =
+    !isExempt && rules.length > 0
+      ? runEnsuresRules(rules, execRoot, budgetSecs)
+      : { ok: true, passed: 0, failed: 0, results: [], elapsedMs: 0 };
+
+  const hasDoneOpenGoals = (status === 'done' || status === 'closed') && openGoals.length > 0;
+  const ok = isExempt ? true : run.ok && status !== 'open' && !hasDoneOpenGoals;
+
+  return {
+    hasContract,
+    ok,
+    toml_file: tomlInfo ? tomlInfo.path : null,
+    contract_file: contractInfo ? contractInfo.path : null,
+    contract_status: status || null,
+    unmet_checks: unmetChecks,
+    open_goals: openGoals,
+    passed: run.passed,
+    failed: run.failed,
+    elapsed_ms: run.elapsedMs,
+    results: run.results,
   };
 }
 
@@ -418,6 +478,9 @@ function evaluateStop(payload, opts = {}) {
   let candidateReason = '';
   let runResults = null;
 
+  const openGoals =
+    status === 'done' || status === 'closed' ? extractOpenGoals(contract) : [];
+
   if (status === 'open') {
     const checks = contract && contract.checks && typeof contract.checks === 'object' ? contract.checks : {};
     const unmet = Object.entries(checks)
@@ -428,6 +491,12 @@ function evaluateStop(payload, opts = {}) {
       unmet.length > 0
         ? `open-rattle: .rattle/contract.json is still "open" with unmet checks: ${unmet.join(', ')}. Close open goals with real checks (or mark "blocked"/"deferred" if escalated).`
         : 'open-rattle: .rattle/contract.json status is still "open". Verify all ensures and update status to "done" (or "blocked"/"deferred").';
+  } else if (openGoals.length > 0) {
+    const MAX_SHOWN = 10;
+    const shown = openGoals.slice(0, MAX_SHOWN).join('; ');
+    const extra = openGoals.length > MAX_SHOWN ? ` (+${openGoals.length - MAX_SHOWN} more)` : '';
+    candidateGate = 'block_open_goals';
+    candidateReason = `open-rattle: .rattle/contract.json status is "${status}" but ${openGoals.length} open_goals remain: ${shown}${extra}. Close open goals with real checks (or mark "blocked"/"deferred" if escalated).`;
   } else {
     const rules = combineEnsures(tomlInfo ? tomlInfo.config : null, contract);
     if (rules.length === 0) {
@@ -552,5 +621,6 @@ module.exports = {
   loadContract,
   combineEnsures,
   runEnsuresRules,
+  runContractCheck,
   evaluateStop,
 };

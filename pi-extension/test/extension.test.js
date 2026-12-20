@@ -15,7 +15,7 @@ function makeTempDir(prefix = 'open-rattle-pi-') {
 }
 
 function cleanupTempDir(dir) {
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
 }
 
 async function withEnv(overrides, fn) {
@@ -210,6 +210,112 @@ test('input deactivation, session restore across lifecycle events, and before_ag
         assert.equal(pi.appendedEntries.length, beforeLen + 1);
         assert.deepEqual(pi.appendedEntries[pi.appendedEntries.length - 1].data, { mode: 'off' });
         assert.equal(ctxActive.statuses[ctxActive.statuses.length - 1].val, undefined);
+      }
+    );
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('session_compact restores mode, tool_call enforces guard matrix, and /open-rattle-check reports contract state', async () => {
+  const dir = makeTempDir();
+  const skipToken = '.' + 'skip';
+  try {
+    await withEnv(
+      {
+        XDG_CONFIG_HOME: path.join(dir, 'xdg-cfg'),
+        OPEN_RATTLE_DEFAULT_MODE: 'full',
+        OPEN_RATTLE_BYPASS: undefined,
+        OPEN_RATTLE_GUARD: undefined,
+      },
+      async () => {
+        const pi = createFakePi();
+        openRattleExtension(pi);
+
+        // session_compact restores strict mode
+        const strictEntries = [{ type: 'custom', customType: 'open-rattle-mode', data: { mode: 'strict' } }];
+        const strictCtx = createFakeCtx(strictEntries, dir);
+        await pi.handlers.get('session_compact')({}, strictCtx);
+        assert.equal(strictCtx.statuses[strictCtx.statuses.length - 1].val, '○ rattle:strict');
+
+        // tool_call deny in strict mode
+        const denyRes = await pi.handlers.get('tool_call')(
+          {
+            toolName: 'Write',
+            input: { file_path: path.join(dir, 'a.test.js'), content: `test${skipToken}('x', () => {});\n` },
+          },
+          strictCtx
+        );
+        assert.equal(denyRes.block, true);
+        assert.match(denyRes.reason, /open-rattle \(strict\)/);
+
+        // tool_call warn in full mode
+        const fullEntries = [{ type: 'custom', customType: 'open-rattle-mode', data: { mode: 'full' } }];
+        const fullCtx = createFakeCtx(fullEntries, dir);
+        await pi.handlers.get('session_compact')({}, fullCtx);
+        const warnRes = await pi.handlers.get('tool_call')(
+          {
+            toolName: 'Write',
+            input: { file_path: path.join(dir, 'a.test.js'), content: `test${skipToken}('x', () => {});\n` },
+          },
+          fullCtx
+        );
+        assert.equal(warnRes, undefined);
+        assert.ok(fullCtx.notifications.some((n) => n.level === 'warning' && n.msg.includes('open-rattle (full)')));
+
+        // tool_call skipped in off mode
+        const offEntries = [{ type: 'custom', customType: 'open-rattle-mode', data: { mode: 'off' } }];
+        const offCtx = createFakeCtx(offEntries, dir);
+        await pi.handlers.get('session_compact')({}, offCtx);
+        const offNotifBefore = offCtx.notifications.length;
+        const offRes = await pi.handlers.get('tool_call')(
+          {
+            toolName: 'Write',
+            input: { file_path: path.join(dir, 'a.test.js'), content: `test${skipToken}('x', () => {});\n` },
+          },
+          offCtx
+        );
+        assert.equal(offRes, undefined);
+        assert.equal(offCtx.notifications.length, offNotifBefore);
+
+        // /open-rattle-check: no contract
+        assert.equal(pi.commands.has('open-rattle-check'), true);
+        const checkCmd = pi.commands.get('open-rattle-check');
+        const noContractCtx = createFakeCtx(strictEntries, dir);
+        await checkCmd.handler('', noContractCtx);
+        assert.ok(noContractCtx.notifications.some((n) => n.msg.includes('no rattle.toml or .rattle/contract.json')));
+
+        // /open-rattle-check: passing contract
+        const contractDir = path.join(dir, '.rattle');
+        fs.mkdirSync(contractDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(contractDir, 'contract.json'),
+          JSON.stringify({
+            status: 'done',
+            checks: { ok: true },
+            open_goals: [],
+            ensures: [{ name: 'smoke', cmd: 'node -e "process.exit(0)"' }],
+          }),
+          'utf8'
+        );
+        const passCtx = createFakeCtx(strictEntries, dir);
+        await checkCmd.handler('', passCtx);
+        assert.ok(passCtx.notifications.some((n) => n.level === 'info' && n.msg.includes('PASS')));
+
+        // /open-rattle-check: failing contract (open_goals + unmet checks)
+        fs.writeFileSync(
+          path.join(contractDir, 'contract.json'),
+          JSON.stringify({
+            status: 'done',
+            checks: { ok: true },
+            open_goals: ['missing edge check'],
+            ensures: [],
+          }),
+          'utf8'
+        );
+        const failCtx = createFakeCtx(strictEntries, dir);
+        await checkCmd.handler('', failCtx);
+        assert.ok(failCtx.notifications.some((n) => n.level === 'warning' && n.msg.includes('FAIL') && n.msg.includes('missing edge check')));
       }
     );
   } finally {

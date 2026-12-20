@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const ENSURES_SCRIPT = path.join(ROOT, 'hooks', 'rattle-ensures.js');
-const { parseSimpleRattleToml, evaluateStop } = require(ENSURES_SCRIPT);
+const { parseSimpleRattleToml, runEnsuresRules, runContractCheck, evaluateStop } = require(ENSURES_SCRIPT);
 
 function makeTempDir(prefix = 'open-rattle-ensures-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -274,6 +274,152 @@ test('enforces per-rule timeout and total budget', () => {
     assert.match(res.results[0].error, /timed out/i);
     assert.equal(res.results[1].ok, false);
     assert.match(res.results[1].error, /budget/i);
+    for (const item of res.results) {
+      assert.equal(Number.isInteger(item.duration_ms), true, `expected integer duration_ms for ${item.name}`);
+      assert.ok(item.duration_ms >= 0, `expected non-negative duration_ms for ${item.name}`);
+    }
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('runEnsuresRules attaches non-negative integer duration_ms to passing, failing, and budget-exceeded items', () => {
+  const dir = makeTempDir();
+  try {
+    const run = runEnsuresRules(
+      [
+        { name: 'ok', cmd: 'node -e "process.exit(0)"', timeout_secs: 5 },
+        { name: 'fail', cmd: 'node -e "process.exit(1)"', timeout_secs: 5 },
+      ],
+      os.tmpdir(),
+      10
+    );
+    assert.equal(run.passed, 1);
+    assert.equal(run.failed, 1);
+    assert.equal(run.results.length, 2);
+    for (const item of run.results) {
+      assert.equal(Number.isInteger(item.duration_ms), true);
+      assert.ok(item.duration_ms >= 0);
+    }
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('evaluateStop blocks done and closed contracts with non-empty open_goals and honors circuit breaker', () => {
+  const dir = makeTempDir();
+  try {
+    const stateDir = path.join(dir, '.state');
+    for (const status of ['done', 'closed']) {
+      writeFile(
+        dir,
+        path.join('.rattle', 'contract.json'),
+        JSON.stringify({
+          status,
+          checks: { unit: true },
+          open_goals: ['verify concurrency', 'check empty input'],
+          ensures: [],
+        })
+      );
+      const res = evaluateStop(
+        baseStopPayload(dir, { session_id: `og-${status}`, last_assistant_message: 'msg-1' }),
+        { mode: 'strict', stateDir }
+      );
+      assert.equal(res.shouldBlock, true, `expected block for ${status}`);
+      assert.equal(res.gate, 'block_open_goals');
+      assert.match(res.reason, /verify concurrency/);
+      assert.match(res.reason, /check empty input/);
+    }
+
+    // Circuit breaker trips after 3 distinct blocks
+    for (let i = 1; i <= 3; i += 1) {
+      const r = evaluateStop(
+        baseStopPayload(dir, { session_id: 'og-cb', last_assistant_message: `try ${i}`, last_user_input: 'u1' }),
+        { mode: 'strict', stateDir }
+      );
+      assert.equal(r.shouldBlock, true);
+      assert.equal(r.gate, 'block_open_goals');
+    }
+    const escaped = evaluateStop(
+      baseStopPayload(dir, { session_id: 'og-cb', last_assistant_message: 'try 4', last_user_input: 'u1' }),
+      { mode: 'strict', stateDir }
+    );
+    assert.equal(escaped.shouldBlock, false);
+    assert.equal(escaped.gate, 'allow_circuit_breaker');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('runContractCheck reports no-contract, passing, open, done with open_goals, and blocked accurately', () => {
+  const dir = makeTempDir();
+  try {
+    const none = runContractCheck(dir);
+    assert.equal(none.hasContract, false);
+    assert.equal(none.ok, true);
+    assert.deepEqual(none.open_goals, []);
+
+    writeFile(
+      dir,
+      path.join('.rattle', 'contract.json'),
+      JSON.stringify({
+        status: 'done',
+        checks: { unit: true },
+        open_goals: [],
+        ensures: [{ name: 'pass', cmd: 'node -e "process.exit(0)"' }],
+      })
+    );
+    const passing = runContractCheck(dir);
+    assert.equal(passing.hasContract, true);
+    assert.equal(passing.ok, true);
+    assert.equal(passing.passed, 1);
+    assert.equal(passing.failed, 0);
+    assert.deepEqual(passing.open_goals, []);
+
+    writeFile(
+      dir,
+      path.join('.rattle', 'contract.json'),
+      JSON.stringify({
+        status: 'open',
+        checks: { unit: false },
+        open_goals: ['goal-a'],
+        ensures: [],
+      })
+    );
+    const open = runContractCheck(dir);
+    assert.equal(open.ok, false);
+    assert.equal(open.contract_status, 'open');
+    assert.deepEqual(open.unmet_checks, ['unit']);
+    assert.deepEqual(open.open_goals, ['goal-a']);
+
+    writeFile(
+      dir,
+      path.join('.rattle', 'contract.json'),
+      JSON.stringify({
+        status: 'done',
+        checks: { unit: true },
+        open_goals: ['goal-b'],
+        ensures: [],
+      })
+    );
+    const doneWithGoals = runContractCheck(dir);
+    assert.equal(doneWithGoals.ok, false);
+    assert.equal(doneWithGoals.contract_status, 'done');
+    assert.deepEqual(doneWithGoals.open_goals, ['goal-b']);
+
+    writeFile(
+      dir,
+      path.join('.rattle', 'contract.json'),
+      JSON.stringify({
+        status: 'blocked',
+        open_goals: ['waiting-on-external'],
+        ensures: [{ name: 'fail', cmd: 'node -e "process.exit(1)"' }],
+      })
+    );
+    const blocked = runContractCheck(dir);
+    assert.equal(blocked.ok, true);
+    assert.equal(blocked.contract_status, 'blocked');
+    assert.deepEqual(blocked.open_goals, []);
   } finally {
     cleanupTempDir(dir);
   }

@@ -72,16 +72,36 @@ function writeJsonAtomic(filePath, data) {
   }
 }
 
+function rewriteHookCommand(command, rootPosix) {
+  if (typeof command !== 'string') {
+    return command;
+  }
+  const rewritten = command.replace(
+    /(node\s+)(?:"(?:\.|OPEN_RATTLE_DIR)\/hooks\/([^"]+)"|'(?:\.|OPEN_RATTLE_DIR)\/hooks\/([^']+)'|(?:\.|OPEN_RATTLE_DIR)\/hooks\/(\S+))/g,
+    (_, prefix, dq, sq, bare) => `${prefix}"${rootPosix}/hooks/${dq || sq || bare}"`,
+  );
+  return rewritten.replace(/OPEN_RATTLE_DIR\/hooks\//g, () => `${rootPosix}/hooks/`);
+}
+
 function loadTemplate() {
   const rootPosix = ROOT.replace(/\\/g, '/');
   if (!isShellSafe(rootPosix)) {
     throw new Error(`Checkout path is not shell-safe for Cursor hook installation: ${rootPosix}`);
   }
   const raw = fs.readFileSync(TEMPLATE_PATH, 'utf8').replace(/^\uFEFF/, '');
-  const substituted = raw.replace(/OPEN_RATTLE_DIR/g, () => rootPosix);
-  const parsed = JSON.parse(substituted);
+  const parsed = JSON.parse(raw);
   if (!isPlainObject(parsed) || !isPlainObject(parsed.hooks)) {
     throw new SyntaxError(`Invalid template format in ${TEMPLATE_PATH}`);
+  }
+  for (const entries of Object.values(parsed.hooks)) {
+    if (!Array.isArray(entries)) {
+      continue;
+    }
+    for (const entry of entries) {
+      if (isPlainObject(entry) && typeof entry.command === 'string') {
+        entry.command = rewriteHookCommand(entry.command, rootPosix);
+      }
+    }
   }
   return parsed;
 }

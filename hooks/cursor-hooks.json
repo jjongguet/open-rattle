@@ -3,17 +3,20 @@
   "hooks": {
     "sessionStart": [
       {
-        "command": "node \"OPEN_RATTLE_DIR/hooks/rattle-activate.js\""
+        "command": "node ./hooks/rattle-activate.js",
+        "timeout": 15
       }
     ],
     "beforeSubmitPrompt": [
       {
-        "command": "node \"OPEN_RATTLE_DIR/hooks/rattle-mode-tracker.js\""
+        "command": "node ./hooks/rattle-mode-tracker.js",
+        "timeout": 15
       }
     ],
     "stop": [
       {
-        "command": "node \"OPEN_RATTLE_DIR/hooks/rattle-ensures.js\""
+        "command": "node ./hooks/rattle-ensures.js",
+        "timeout": 25
       }
     ]
   }

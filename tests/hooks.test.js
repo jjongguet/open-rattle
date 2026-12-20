@@ -16,6 +16,7 @@ const SUBAGENT_SCRIPT = path.join(HOOKS_DIR, 'rattle-subagent.js');
 const STATUSLINE_SCRIPT = path.join(HOOKS_DIR, 'rattle-statusline.sh');
 
 const {
+  getDefaultMode,
   writeDefaultMode,
   getConfigPath,
   isDeactivationCommand,
@@ -70,7 +71,7 @@ function makeTempDir(prefix = 'open-rattle-hooks-') {
 }
 
 function cleanupTempDir(dir) {
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
 }
 
 function runHook(scriptPath, stdinText, env, cwd) {
@@ -463,6 +464,30 @@ test('writeDefaultMode writes atomically, preserves sibling keys, rejects invali
   }
 });
 
+test('getDefaultMode reads legacy snake_case default_mode and writeDefaultMode writes canonical defaultMode', () => {
+  const dir = makeTempDir();
+  try {
+    const xdgConfig = path.join(dir, 'xdg-cfg');
+    withEnv({ XDG_CONFIG_HOME: xdgConfig, OPEN_RATTLE_DEFAULT_MODE: undefined }, () => {
+      const cfgPath = getConfigPath();
+      fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
+      fs.writeFileSync(cfgPath, JSON.stringify({ default_mode: 'strict' }), 'utf8');
+      assert.equal(getDefaultMode(), 'strict');
+
+      assert.equal(writeDefaultMode('lite'), 'lite');
+      const written = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      assert.equal(written.defaultMode, 'lite');
+      assert.equal(getDefaultMode(), 'lite');
+
+      // Canonical defaultMode takes precedence over legacy default_mode when both are present
+      fs.writeFileSync(cfgPath, JSON.stringify({ defaultMode: 'full', default_mode: 'strict' }), 'utf8');
+      assert.equal(getDefaultMode(), 'full');
+    });
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
 test('rattle-subagent.js injects when active, silences when off, and honors OPEN_RATTLE_SUBAGENT_MATCHER', () => {
   const dir = makeTempDir();
   try {
@@ -538,6 +563,40 @@ if (process.platform !== 'win32') {
         fs.writeFileSync(flagPath, `${mode}\n`, 'utf8');
         assert.equal(runStatus(), tag, `unexpected statusline output for mode "${mode}"`);
       }
+    } finally {
+      cleanupTempDir(dir);
+    }
+  });
+
+  test('rattle-statusline.sh prefers per-project SHA-256 flag over global flag and lets off suppress fallback', () => {
+    const dir = makeTempDir();
+    try {
+      const projDir = path.join(dir, 'proj-alpha');
+      fs.mkdirSync(projDir, { recursive: true });
+      const env = makeBaseEnv(dir, { CLAUDE_PROJECT_DIR: projDir });
+      const globalFlag = path.join(env.CLAUDE_CONFIG_DIR, '.open-rattle-active');
+      const projHash = crypto.createHash('sha256').update(projDir).digest('hex');
+      const projFlag = path.join(env.CLAUDE_CONFIG_DIR, 'open-rattle-modes', projHash);
+
+      const runStatus = () => {
+        const res = spawnSync('sh', [STATUSLINE_SCRIPT], { env, encoding: 'utf8', timeout: 5000 });
+        assert.equal(res.status, 0);
+        return res.stdout;
+      };
+
+      // Global full active, no per-project flag yet -> falls back to global
+      fs.mkdirSync(path.dirname(globalFlag), { recursive: true });
+      fs.writeFileSync(globalFlag, 'full\n', 'utf8');
+      assert.equal(runStatus(), '[RATTLE:FULL]');
+
+      // Per-project strict overrides global full
+      fs.mkdirSync(path.dirname(projFlag), { recursive: true });
+      fs.writeFileSync(projFlag, 'strict\n', 'utf8');
+      assert.equal(runStatus(), '[RATTLE:STRICT]');
+
+      // Per-project off suppresses fallback to global full
+      fs.writeFileSync(projFlag, 'off\n', 'utf8');
+      assert.equal(runStatus(), '');
     } finally {
       cleanupTempDir(dir);
     }

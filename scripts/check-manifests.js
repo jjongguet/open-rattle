@@ -22,6 +22,7 @@ const JSON_MANIFESTS = [
   '.antigravity-plugin/plugin.json',
   '.cursor-plugin/plugin.json',
   '.muse-plugin/plugin.json',
+  '.muse-plugin/marketplace.json',
   'gemini-extension.json',
   'opencode.json',
   'plugin.json',
@@ -249,6 +250,83 @@ function checkManifests(rootDir = ROOT) {
     if (actual !== expected) {
       errors.push(`${rel}: out of sync with skills/${name}/SKILL.md (run npm run sync)`);
     }
+  }
+
+  // 7. Required companion doc after-install.md.
+  if (!fs.existsSync(path.join(rootDir, 'after-install.md'))) {
+    errors.push('Missing required file: after-install.md');
+  }
+
+  // 8. Host hook portability & placeholder guards.
+  const hooksDir = path.join(rootDir, 'hooks');
+
+  try {
+    const cursorText = readNormalized(path.join(rootDir, 'hooks', 'cursor-hooks.json'));
+    if (cursorText.includes('OPEN_RATTLE_DIR')) {
+      errors.push('hooks/cursor-hooks.json must not contain literal OPEN_RATTLE_DIR placeholder.');
+    }
+    const cursorObj = JSON.parse(cursorText);
+    const seenScripts = new Set();
+    const scanCommands = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        node.forEach(scanCommands);
+        return;
+      }
+      if (typeof node.command === 'string') {
+        const re = /\.\/hooks\/([A-Za-z0-9._-]+)/g;
+        let match;
+        while ((match = re.exec(node.command)) !== null) {
+          const scriptName = match[1];
+          if (seenScripts.has(scriptName)) continue;
+          seenScripts.add(scriptName);
+          const resolved = path.resolve(hooksDir, scriptName);
+          if (!isInsideRoot(resolved, hooksDir) || !fs.existsSync(resolved)) {
+            errors.push(`hooks/cursor-hooks.json references missing hook script: ./hooks/${scriptName}`);
+          }
+        }
+      }
+      for (const value of Object.values(node)) {
+        scanCommands(value);
+      }
+    };
+    scanCommands(cursorObj);
+  } catch (err) {
+    errors.push(`Failed to validate hooks/cursor-hooks.json: ${err.message}`);
+  }
+
+  try {
+    const ccText = readNormalized(path.join(rootDir, 'hooks', 'claude-codex-hooks.json'));
+    if (ccText.includes('commandWindows')) {
+      errors.push('hooks/claude-codex-hooks.json must not contain commandWindows.');
+    }
+    if (ccText.includes('${CLAUDE_PLUGIN_ROOT}') || ccText.includes('${PLUGIN_ROOT}')) {
+      errors.push(
+        'hooks/claude-codex-hooks.json must not contain ${CLAUDE_PLUGIN_ROOT} or ${PLUGIN_ROOT} placeholders.',
+      );
+    }
+  } catch (err) {
+    errors.push(`Failed to validate hooks/claude-codex-hooks.json: ${err.message}`);
+  }
+
+  try {
+    const qoderText = readNormalized(path.join(rootDir, 'hooks', 'qoder-hooks.json'));
+    if (qoderText.includes('${QODER_PLUGIN_ROOT}')) {
+      errors.push('hooks/qoder-hooks.json must not contain ${QODER_PLUGIN_ROOT} placeholder.');
+    }
+  } catch (err) {
+    errors.push(`Failed to validate hooks/qoder-hooks.json: ${err.message}`);
+  }
+
+  try {
+    const copilotText = readNormalized(path.join(rootDir, 'hooks', 'copilot-hooks.json'));
+    if (copilotText.includes('$PLUGIN_ROOT/') || copilotText.includes('${PLUGIN_ROOT}')) {
+      errors.push(
+        'hooks/copilot-hooks.json must not contain raw $PLUGIN_ROOT/ or ${PLUGIN_ROOT} shell interpolation.',
+      );
+    }
+  } catch (err) {
+    errors.push(`Failed to validate hooks/copilot-hooks.json: ${err.message}`);
   }
 
   return errors;
