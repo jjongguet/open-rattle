@@ -53,6 +53,7 @@ Capabilities are split explicitly so you know what is enforced automatically by 
 | --- | --- |
 | `hooks/rattle-selftest.js` | Deterministic **30-scenario** self-test harness verifying anti-cheat guards (including `.iter().skip()` allow, deleted tests, weakened assertions, `apply_patch` via `patch`/`command`/`input`, Copilot `old_str`/`new_str`, OpenCode `patch`, `# noqa`, `t.SkipNow`, vacuous `or` assert), `Stop` re-execution (`open_goals` on `"done"`), and honest escalation (`open-rattle selftest`). |
 | `scripts/live-sandbox-test.js` | Isolated `/tmp` end-to-end live sandbox runner (`npm run test:live`) testing real installed agent CLIs (`claude`, `agy`, `codex`, `copilot`, `omo`) without modifying user home config dirs. |
+| `scripts/pr-governance.js` / `scripts/discord-notify.js` | Trusted `main` `workflow_run` / `pull_request_review` gate (`owner-approval-gate`) and fail-open `#product-logs-open-rattle` Discord OSS alerts. |
 | `hooks/rattle-statusline.sh` / `hooks/rattle-statusline.ps1` | Cross-platform Claude Code statusline badge helpers printing `[RATTLE:<MODE>]`. |
 | `scripts/cursor-hooks.js` | Safe merge installer/uninstaller for `~/.cursor/hooks.json` and `.cursor/hooks.json`. |
 | `scripts/gemini-hooks.js` | Safe merge installer/uninstaller for `~/.gemini/settings.json` and `.gemini/settings.json`. |
