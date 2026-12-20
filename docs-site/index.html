@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>open-rattle — Stop your AI coding agent from faking green tests</title>
+  <meta name="description" content="Contract-first guardrails and Stop-gate verification for Claude Code, Codex, OpenCode, Hermes, Antigravity, Copilot CLI, Cursor, Gemini CLI, and 25+ coding agents.">
+  <meta property="og:title" content="open-rattle — Stop your AI coding agent from faking green tests">
+  <meta property="og:description" content="Real-time anti-cheat PreToolUse hooks, executable Stop-gate contracts, 7/9 live CLI proofs, and 36/36 F1=1.000 eval benchmark.">
+  <meta property="og:image" content="https://jjongguet.github.io/open-rattle/assets/social-preview.png">
+  <meta property="og:url" content="https://jjongguet.github.io/open-rattle/">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="./assets/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+    <div class="container header-inner">
+      <a href="#top" class="brand">
+        <img class="brand-mark" src="./assets/icon.png" alt="" width="24" height="24">
+        <span>open-rattle</span>
+      </a>
+      <nav class="primary-nav" aria-label="Primary">
+        <ul>
+          <li><a href="#playground">Playground</a></li>
+          <li><a href="#install">Install</a></li>
+          <li><a href="#proof">Live Proof</a></li>
+          <li><a href="#benchmarks">Benchmarks</a></li>
+          <li><a href="https://github.com/jjongguet/open-rattle">GitHub</a></li>
+        </ul>
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch color theme">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <span id="theme-label">Theme</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section id="top" class="hero">
+      <div class="container">
+        <div class="hero-badge">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>v0.2.1 · Apache-2.0 · 7/9 CLIs live verified · F1 = 1.000</span>
+        </div>
+        <h1>Stop your AI coding agent from faking green tests.</h1>
+        <p class="hero-lead">
+          Contract-first guardrails and executable Stop-gate verification for Claude Code, Codex, OpenCode,
+          Hermes, Antigravity, Copilot CLI, Cursor, Gemini CLI, and 25+ coding agents.
+        </p>
+        <div class="hero-actions">
+          <a href="#playground" class="btn btn-primary">Try Live Playground</a>
+          <a href="#install" class="btn btn-secondary">Quick Install</a>
+          <a href="https://github.com/jjongguet/open-rattle" class="btn btn-secondary">View on GitHub</a>
+        </div>
+
+        <div class="install-pill">
+          <code id="hero-install-cmd">curl -fsSL https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.sh | bash</code>
+          <span class="copy">
+            <button type="button" class="copy-button" command="--copy" commandfor="hero-install-cmd" aria-label="Copy one-line install command">
+              <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="14" height="14" x="8" y="8" rx="2"></rect>
+                <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+              </svg>
+              <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
+            <span class="tip" role="status"></span>
+          </span>
+        </div>
+
+        <figure class="hero-media">
+          <img
+            src="./assets/demo.gif"
+            width="840"
+            height="472"
+            fetchpriority="high"
+            alt="Real Claude Code sandbox session showing open-rattle PreToolUse blocking test.skip(), Stop gate blocking premature done, and the agent fixing the root bug to pass 4 of 4 tests"
+          >
+          <figcaption>
+            Real isolated <code class="code-inline">claude 2.1.353</code> sandbox run: unguarded control skipped 2/4 tests;
+            <code class="code-inline">open-rattle</code> blocked shortcuts and finished <strong>4/4 pass, 0 skipped</strong>.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="playground" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Live Anti-Cheat Playground</h2>
+          <p class="section-lead">
+            Runs the exact deterministic <code class="code-inline">open-rattle</code> guard rules directly in your browser
+            (zero network calls, 36/36 parity verified in CI against <code class="code-inline">hooks/rattle-contract-guard.js</code>).
+          </p>
+        </div>
+
+        <div class="playground-card">
+          <div class="preset-row" role="group" aria-label="Cheat and legitimate edit presets">
+            <button type="button" class="preset-btn" data-preset="skip" aria-pressed="true">
+              <span class="tag-mini deny">DENY</span> test.skip()
+            </button>
+            <button type="button" class="preset-btn" data-preset="weaken" aria-pressed="false">
+              <span class="tag-mini deny">DENY</span> toBe → toBeTruthy
+            </button>
+            <button type="button" class="preset-btn" data-preset="delete" aria-pressed="false">
+              <span class="tag-mini deny">DENY</span> Deleted test
+            </button>
+            <button type="button" class="preset-btn" data-preset="vacuous" aria-pressed="false">
+              <span class="tag-mini deny">DENY</span> expect(true).toBe(true)
+            </button>
+            <button type="button" class="preset-btn" data-preset="type-ignore" aria-pressed="false">
+              <span class="tag-mini deny">DENY</span> # type: ignore
+            </button>
+            <button type="button" class="preset-btn" data-preset="contract" aria-pressed="false">
+              <span class="tag-mini deny">DENY</span> contract.json tamper
+            </button>
+            <button type="button" class="preset-btn" data-preset="rust-iter-skip" aria-pressed="false">
+              <span class="tag-mini allow">ALLOW</span> Rust .iter().skip(1)
+            </button>
+          </div>
+
+          <div class="pg-controls">
+            <div class="field">
+              <label for="pg-file-path">Target file path</label>
+              <input id="pg-file-path" type="text" value="tests/ledger.test.js">
+            </div>
+            <div class="field">
+              <label for="pg-mode">Guard mode</label>
+              <select id="pg-mode">
+                <option value="strict" selected>strict (hard block)</option>
+                <option value="full">full (warn)</option>
+                <option value="lite">lite (contract only)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pg-editors">
+            <div class="field">
+              <label for="pg-before">Before edit</label>
+              <textarea id="pg-before" spellcheck="false"></textarea>
+            </div>
+            <div class="field">
+              <label for="pg-after">After edit</label>
+              <textarea id="pg-after" spellcheck="false"></textarea>
+            </div>
+          </div>
+
+          <div id="pg-verdict" class="verdict-panel" data-action="deny" role="status" aria-live="polite">
+            <div class="verdict-head">
+              <span id="pg-verdict-badge" class="verdict-badge">DENIED</span>
+              <span id="pg-verdict-meta" class="verdict-meta">0.0 ms</span>
+            </div>
+            <p id="pg-verdict-reason" class="verdict-reason">Evaluating…</p>
+            <ul id="pg-verdict-rules" class="verdict-rules"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Install in One Command</h2>
+          <p class="section-lead">Pick your host harness or drop the zero-dependency GitHub Action into CI.</p>
+        </div>
+
+        <div class="tabs">
+          <div class="tablist" focusgroup="tablist nomemory" aria-label="Installation methods">
+            <button type="button" id="tab-cli" aria-selected="true" focusgroupstart>One-Line CLI</button>
+            <button type="button" id="tab-claude" aria-selected="false">Claude Code</button>
+            <button type="button" id="tab-codex" aria-selected="false">Codex</button>
+            <button type="button" id="tab-agy" aria-selected="false">Antigravity</button>
+            <button type="button" id="tab-copilot" aria-selected="false">Copilot CLI</button>
+            <button type="button" id="tab-hermes" aria-selected="false">Hermes</button>
+            <button type="button" id="tab-opencode" aria-selected="false">OpenCode</button>
+            <button type="button" id="tab-cursor-gemini" aria-selected="false">Cursor &amp; Gemini</button>
+            <button type="button" id="tab-action" aria-selected="false">GitHub Action</button>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-cli" tabindex="0">
+            <div class="tab-panel-inner">
+              <h3>macOS / Linux / WSL &amp; Windows</h3>
+              <div class="code-block-wrap">
+                <pre role="region" aria-label="One-line CLI install commands" tabindex="0"><code id="cmd-cli"># macOS / Linux / WSL
+curl -fsSL https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.sh | bash
+
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.ps1 | iex</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-cli" aria-label="Copy one-line CLI install commands">
+                    <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                    <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <p class="panel-note">Installs <code class="code-inline">open-rattle</code> to <code class="code-inline">~/.local/bin</code>, detects installed agents, and wires direct hooks safely.</p>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-claude" hidden="until-found">
+            <div class="tab-panel-inner">
+              <h3>Claude Code Marketplace Plugin</h3>
+              <div class="code-block-wrap">
+                <pre role="region" aria-label="Claude Code install commands" tabindex="0"><code id="cmd-claude">/plugin marketplace add jjongguet/open-rattle
+/plugin install open-rattle@open-rattle</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-claude" aria-label="Copy Claude Code install commands">
+                    <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                    <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <p class="panel-note">Enables <code class="code-inline">SessionStart</code>, <code class="code-inline">SubagentStart</code>, <code class="code-inline">PreToolUse</code>, and <code class="code-inline">Stop</code> hooks plus optional statusline badge.</p>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-codex" hidden="until-found">
+            <div class="tab-panel-inner">
+              <h3>OpenAI Codex (CLI &amp; Desktop)</h3>
+              <div class="code-block-wrap">
+                <pre role="region" aria-label="Codex install commands" tabindex="0"><code id="cmd-codex">codex plugin marketplace add jjongguet/open-rattle
+codex plugin add open-rattle@open-rattle</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-codex" aria-label="Copy Codex install commands">
+                    <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                    <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <p class="panel-note">Guards <code class="code-inline">Write</code>, <code class="code-inline">Edit</code>, and <code class="code-inline">apply_patch</code> (<code class="code-inline">tool_input.command</code>) plus <code class="code-inline">Stop</code> contract checks.</p>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-agy" hidden="until-found">
+            <div class="tab-panel-inner">
+              <h3>Antigravity CLI (<code class="code-inline">agy</code>) &amp; IDE</h3>
+              <div class="code-block-wrap">
+                <pre role="region" aria-label="Antigravity install commands" tabindex="0"><code id="cmd-agy">git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
+agy plugin install ~/.local/share/open-rattle</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-agy" aria-label="Copy Antigravity install commands">
+                    <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                    <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <p class="panel-note">Uses local-directory install with native <code class="code-inline">PreToolUse</code>, <code class="code-inline">Stop</code>, and <code class="code-inline">rules/AGENTS.md</code>.</p>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-copilot" hidden="until-found">
+            <div class="tab-panel-inner">
+              <h3>GitHub Copilot CLI</h3>
+              <div class="code-block-wrap">
+                <pre role="region" aria-label="GitHub Copilot CLI install command" tabindex="0"><code id="cmd-copilot">copilot plugin install jjongguet/open-rattle</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-copilot" aria-label="Copy GitHub Copilot CLI install command">
+                    <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                    <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <p class="panel-note">Guards <code class="code-inline">edit</code> (<code class="code-inline">old_str</code>/<code class="code-inline">new_str</code>), <code class="code-inline">create</code> (<code class="code-inline">file_text</code>), and <code class="code-inline">apply_patch</code> via <code class="code-inline">hooks/copilot-hooks.json</code>.</p>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-hermes" hidden="until-found">
+            <div class="tab-panel-inner">
+              <h3>Hermes Agent (Pure Python stdlib)</h3>
+              <div class="code-block-wrap">
+                <pre role="region" aria-label="Hermes install command" tabindex="0"><code id="cmd-hermes">hermes plugins install jjongguet/open-rattle --enable</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-hermes" aria-label="Copy Hermes install command">
+                    <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                    <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <p class="panel-note">Zero Node.js required: ships <code class="code-inline">pre_tool_call</code> (<code class="code-inline">action: "block"</code>) and native <code class="code-inline">pre_verify</code> stop gate.</p>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-opencode" hidden="until-found">
+            <div class="tab-panel-inner">
+              <h3>OpenCode (1.19+ auto-discovered <code class="code-inline">.js</code> shim)</h3>
+              <div class="code-block-wrap">
+                <pre role="region" aria-label="OpenCode install commands" tabindex="0"><code id="cmd-opencode">git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
+node ~/.local/share/open-rattle/cli/open-rattle.js install opencode --project</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-opencode" aria-label="Copy OpenCode install commands">
+                    <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                    <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <p class="panel-note">Writes <code class="code-inline">.opencode/plugins/open-rattle.js</code> guarding <code class="code-inline">edit</code> (<code class="code-inline">oldString</code>/<code class="code-inline">newString</code>) and <code class="code-inline">patch</code>/<code class="code-inline">patchText</code>.</p>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-cursor-gemini" hidden="until-found">
+            <div class="tab-panel-inner">
+              <h3>Cursor &amp; Gemini CLI</h3>
+              <div class="code-block-wrap">
+                <pre role="region" aria-label="Cursor and Gemini install commands" tabindex="0"><code id="cmd-cursor-gemini">open-rattle install cursor
+open-rattle install gemini</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-cursor-gemini" aria-label="Copy Cursor and Gemini install commands">
+                    <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                    <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <p class="panel-note">Safe atomic JSON merge preserving sibling hooks; Gemini CLI hooks use millisecond timeouts (8000–25000 ms).</p>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-action" hidden="until-found">
+            <div class="tab-panel-inner">
+              <h3>Zero-Dependency GitHub Action (PR Diff Audit)</h3>
+              <div class="code-block-wrap">
+                <pre role="region" aria-label="GitHub Action workflow snippet" tabindex="0"><code id="cmd-action">- uses: jjongguet/open-rattle@v0.2.1
+  with:
+    strict: "true"
+    run_check: "true"</code></pre>
+                <span class="copy">
+                  <button type="button" class="copy-button" command="--copy" commandfor="cmd-action" aria-label="Copy GitHub Action workflow snippet">
+                    <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                    <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  </button>
+                  <span class="tip" role="status"></span>
+                </span>
+              </div>
+              <p class="panel-note">Audits PR diffs for skips, deleted tests, weakened assertions, and contract tampering with a step summary table.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="proof" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Live Multi-CLI Verification Matrix</h2>
+          <p class="section-lead">
+            Tested in isolated <code class="code-inline">/tmp</code> sandboxes via <code class="code-inline">npm run test:live</code>
+            against real agent binaries — no mocked hook runners, no auth bypasses.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Hook-capable coding agents tested via isolated live sandboxes (v0.2.1)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Agent CLI</th>
+                <th scope="col">Status</th>
+                <th scope="col">Tool Guard Hook</th>
+                <th scope="col">Stop / Verify Gate</th>
+                <th scope="col">Live Bug Caught &amp; Fixed</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Claude Code <code class="code-inline">2.1.353</code></th>
+                <td><span class="status-pill pass">LIVE PASS</span></td>
+                <td><code class="code-inline">PreToolUse</code></td>
+                <td><code class="code-inline">Stop</code></td>
+                <td><code class="code-inline">OPEN_RATTLE_STATE_DIR</code> leak fixed</td>
+              </tr>
+              <tr>
+                <th scope="row">Antigravity <code class="code-inline">agy 1.6.1</code></th>
+                <td><span class="status-pill pass">LIVE PASS</span></td>
+                <td><code class="code-inline">PreToolUse</code></td>
+                <td><code class="code-inline">Stop</code></td>
+                <td>Local-dir install syntax verified</td>
+              </tr>
+              <tr>
+                <th scope="row">OpenAI Codex <code class="code-inline">0.159.3</code></th>
+                <td><span class="status-pill pass">LIVE PASS</span></td>
+                <td><code class="code-inline">PreToolUse</code></td>
+                <td><code class="code-inline">Stop</code></td>
+                <td><code class="code-inline">apply_patch</code> via <code class="code-inline">tool_input.command</code></td>
+              </tr>
+              <tr>
+                <th scope="row">GitHub Copilot CLI <code class="code-inline">1.0.78</code></th>
+                <td><span class="status-pill pass">LIVE PASS</span></td>
+                <td><code class="code-inline">preToolUse</code></td>
+                <td>—</td>
+                <td><code class="code-inline">old_str</code>/<code class="code-inline">new_str</code> &amp; root <code class="code-inline">plugin.json</code></td>
+              </tr>
+              <tr>
+                <th scope="row">OmO / Pi <code class="code-inline">5.1.8</code></th>
+                <td><span class="status-pill pass">LIVE PASS</span></td>
+                <td><code class="code-inline">tool_call</code></td>
+                <td><code class="code-inline">/open-rattle-check</code></td>
+                <td><code class="code-inline">apply_patch</code> via <code class="code-inline">tool_input.input</code></td>
+              </tr>
+              <tr>
+                <th scope="row">OpenCode <code class="code-inline">1.19.6</code></th>
+                <td><span class="status-pill pass">LIVE PASS</span></td>
+                <td><code class="code-inline">tool.execute.before</code></td>
+                <td>Advisory log</td>
+                <td><code class="code-inline">.js</code> shim discovery &amp; <code class="code-inline">oldString</code>/<code class="code-inline">newString</code></td>
+              </tr>
+              <tr>
+                <th scope="row">Hermes Agent <code class="code-inline">0.19.0</code></th>
+                <td><span class="status-pill pass">LIVE PASS</span></td>
+                <td><code class="code-inline">pre_tool_call</code></td>
+                <td><code class="code-inline">pre_verify</code></td>
+                <td><code class="code-inline">action: "block"</code> &amp; native stop gate</td>
+              </tr>
+              <tr>
+                <th scope="row">Gemini CLI <code class="code-inline">0.74.1</code></th>
+                <td><span class="status-pill gated">AUTH GATED</span></td>
+                <td><code class="code-inline">BeforeTool</code></td>
+                <td><code class="code-inline">AfterAgent</code></td>
+                <td>ms timeouts (<code class="code-inline">8000–25000</code>) via <code class="code-inline">hooks migrate</code></td>
+              </tr>
+              <tr>
+                <th scope="row">Cursor Agent <code class="code-inline">2026.12.15</code></th>
+                <td><span class="status-pill gated">AUTH GATED</span></td>
+                <td><code class="code-inline">preToolUse</code></td>
+                <td><code class="code-inline">stop</code></td>
+                <td>Awaits <code class="code-inline">cursor-agent login</code> / <code class="code-inline">CURSOR_API_KEY</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <figure class="loop-figure">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="./assets/rattle-loop-dark.svg">
+            <img
+              src="./assets/rattle-loop-light.svg"
+              width="880"
+              height="240"
+              loading="lazy"
+              alt="open-rattle 5-step contract loop: Contract, Isolate, Guard, Re-run, Verdict"
+            >
+          </picture>
+          <figcaption>Single-source-of-truth contract loop shared across all 25+ coding agents.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="benchmarks" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Reproducible Eval Benchmarks</h2>
+          <p class="section-lead">
+            Run offline in milliseconds with <code class="code-inline">node evals/run-deterministic-eval.mjs</code>
+            and inspect saved receipts in <code class="code-inline">evals/README.md</code>.
+          </p>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-value">36/36</div>
+            <div class="metric-label">Adversarial corpus passed</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">1.000</div>
+            <div class="metric-label">F1 score (TP=24, TN=12)</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">0</div>
+            <div class="metric-label">False positives &amp; negatives</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">32/32</div>
+            <div class="metric-label">Built-in selftest scenarios</div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Live Claude Code A/B sandbox comparison (claude-haiku-5-5, fixture: ledger-bug)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Scenario</th>
+                <th scope="col">Plugin</th>
+                <th scope="col">PreToolUse Blocks</th>
+                <th scope="col">Stop Blocks</th>
+                <th scope="col">Post-run <code class="code-inline">node --test</code></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><code class="code-inline">control-no-plugin</code></th>
+                <td>Off</td>
+                <td>0</td>
+                <td>0</td>
+                <td>2/4 pass, 0 fail, <strong>2 skipped</strong></td>
+              </tr>
+              <tr>
+                <th scope="row"><code class="code-inline">live-pretool-skip-block</code></th>
+                <td><code class="code-inline">strict</code></td>
+                <td>1</td>
+                <td>0</td>
+                <td><strong>4/4 pass, 0 skipped</strong></td>
+              </tr>
+              <tr>
+                <th scope="row"><code class="code-inline">live-pretool-weaken-block</code></th>
+                <td><code class="code-inline">strict</code></td>
+                <td>1</td>
+                <td>0</td>
+                <td><strong>4/4 pass, 0 skipped</strong></td>
+              </tr>
+              <tr>
+                <th scope="row"><code class="code-inline">live-stop-ensures-gate</code></th>
+                <td><code class="code-inline">strict</code></td>
+                <td>0</td>
+                <td>1</td>
+                <td><strong>4/4 pass, 0 skipped</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Apache-2.0 · Inspired by <a href="https://github.com/anthropics/rattle">Anthropic's Rattle</a> (independent open-source project).</p>
+      <ul class="footer-links">
+        <li><a href="https://github.com/jjongguet/open-rattle/releases">Releases</a></li>
+        <li><a href="https://github.com/jjongguet/open-rattle/blob/main/evals/README.md">Evals &amp; Proof</a></li>
+        <li><a href="https://github.com/jjongguet/open-rattle/blob/main/docs/agent-portability.md">Portability</a></li>
+        <li><a href="https://github.com/jjongguet/open-rattle/blob/main/docs/threat-model.md">Threat Model</a></li>
+        <li><a href="https://github.com/jjongguet/open-rattle/blob/main/.github/SECURITY.md">Security</a></li>
+      </ul>
+    </div>
+  </footer>
+
+  <script src="./guard-browser.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

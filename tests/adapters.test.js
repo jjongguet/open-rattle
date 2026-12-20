@@ -155,18 +155,23 @@ test('probe-agents.js returns all 16 agents with exact shape using injected file
 test('installAgent(opencode) manages shim lifecycle and generates importable ESM plugin', async () => {
   const dir = makeTempDir('open-rattle-opencode-shim-');
   try {
-    const expectedTarget = path.join(dir, '.opencode', 'plugins', 'open-rattle.mjs');
+    const expectedTarget = path.join(dir, '.opencode', 'plugins', 'open-rattle.js');
+    const legacyTarget = path.join(dir, '.opencode', 'plugins', 'open-rattle.mjs');
+    fs.mkdirSync(path.dirname(legacyTarget), { recursive: true });
+    fs.writeFileSync(legacyTarget, '// Installed by open-rattle\nexport default {};\n', 'utf8');
 
     const dry = installAgent('opencode', { cwd: dir, project: true, dryRun: true });
     assert.equal(dry.status, 'dry-run');
     assert.equal(dry.would_overwrite, false);
     assert.equal(dry.target, expectedTarget);
     assert.equal(fs.existsSync(expectedTarget), false);
+    assert.equal(fs.existsSync(legacyTarget), true);
 
     const installed = installAgent('opencode', { cwd: dir, project: true });
     assert.equal(installed.status, 'installed');
     assert.equal(installed.target, expectedTarget);
     assert.equal(fs.existsSync(expectedTarget), true);
+    assert.equal(fs.existsSync(legacyTarget), false, 'legacy marked .mjs shim should be cleaned up');
     const firstContent = fs.readFileSync(expectedTarget, 'utf8');
     assert.ok(firstContent.includes('// Installed by open-rattle'));
 
@@ -751,11 +756,25 @@ test('gemini-hooks.js installs idempotently, preserves siblings, uninstalls clea
     assert.equal(first.path, settingsFile);
     assert.equal(first.hooks.BeforeTool.length, 2);
     assert.equal(first.hooks.SessionStart.length, 1);
+    assert.equal(first.hooks.BeforeAgent.length, 1);
+    assert.equal(first.hooks.SubagentStart.length, 1);
     assert.equal(first.hooks.AfterAgent.length, 1);
+    // Verify all timeouts are in milliseconds (>= 1000)
+    for (const [ev, groups] of Object.entries(first.hooks)) {
+      for (const g of groups) {
+        for (const h of g.hooks || []) {
+          if (h.timeout !== undefined) {
+            assert.ok(h.timeout >= 1000, `${ev} timeout must be >= 1000 ms, got ${h.timeout}`);
+          }
+        }
+      }
+    }
 
     const second = geminiHooks.install('project', dir);
     assert.equal(second.hooks.BeforeTool.length, 2);
     assert.equal(second.hooks.SessionStart.length, 1);
+    assert.equal(second.hooks.BeforeAgent.length, 1);
+    assert.equal(second.hooks.SubagentStart.length, 1);
     const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
     assert.equal(saved.theme, 'Default');
 
@@ -766,6 +785,8 @@ test('gemini-hooks.js installs idempotently, preserves siblings, uninstalls clea
     assert.equal(after.theme, 'Default');
     assert.equal(after.hooks.BeforeTool.length, 1);
     assert.equal(after.hooks.SessionStart, undefined);
+    assert.equal(after.hooks.BeforeAgent, undefined);
+    assert.equal(after.hooks.SubagentStart, undefined);
     assert.equal(after.hooks.AfterAgent, undefined);
 
     fs.writeFileSync(settingsFile, '{ broken json', 'utf8');

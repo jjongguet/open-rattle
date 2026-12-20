@@ -1,0 +1,44 @@
+name: Agent Adapter Request
+description: Request support or parity updates for an AI coding agent / host
+title: "adapter: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: agent_name
+    attributes:
+      label: Target agent / host & version
+      placeholder: "Example CLI v1.2.3 (macOS / Linux / Windows)"
+    validations:
+      required: true
+  - type: input
+    id: docs_url
+    attributes:
+      label: Official plugin / hook spec URL
+      placeholder: https://...
+    validations:
+      required: true
+  - type: checkboxes
+    id: events
+    attributes:
+      label: Lifecycle hook events supported by this host
+      options:
+        - label: SessionStart / system prompt injection
+        - label: SubagentStart
+        - label: UserPromptSubmit
+        - label: PreToolUse / BeforeTool (blocking)
+        - label: Stop / AfterAgent / pre_verify (blocking)
+        - label: Rules / skills files only (no lifecycle hooks)
+  - type: textarea
+    id: files
+    attributes:
+      label: Minimal adapter files
+      description: List the smallest set of manifests, rules, or hook files needed (and confirm no hooks/hooks.json Gemini auto-discovery collision).
+    validations:
+      required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: Verification plan
+      description: How should contributors verify detection, install/uninstall, and real live hook execution?
+    validations:
+      required: true

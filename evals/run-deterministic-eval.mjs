@@ -663,6 +663,8 @@ export function runDeterministicEval() {
   };
 }
 
+export { buildCases };
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
 if (isMain) {
   const report = runDeterministicEval();

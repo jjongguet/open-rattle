@@ -8,6 +8,7 @@ provides_hooks:
   - pre_llm_call
   - pre_gateway_dispatch
   - pre_tool_call
+  - pre_verify
 provides_commands:
   - open-rattle
   - open-rattle-spec

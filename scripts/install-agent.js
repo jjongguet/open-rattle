@@ -87,13 +87,13 @@ function getAvailableTargets() {
 
 function getOpenCodePluginPath(scope = 'user', cwd = process.cwd(), env = process.env) {
   if (scope === 'project') {
-    return path.resolve(cwd, '.opencode', 'plugins', 'open-rattle.mjs');
+    return path.resolve(cwd, '.opencode', 'plugins', 'open-rattle.js');
   }
   const xdgConfigHome =
     typeof env.XDG_CONFIG_HOME === 'string' && env.XDG_CONFIG_HOME.trim()
       ? env.XDG_CONFIG_HOME.trim()
       : path.join(os.homedir(), '.config');
-  return path.join(xdgConfigHome, 'opencode', 'plugins', 'open-rattle.mjs');
+  return path.join(xdgConfigHome, 'opencode', 'plugins', 'open-rattle.js');
 }
 
 function isEphemeralNpxPath(rootDir) {
@@ -162,6 +162,18 @@ function installOpenCodeTarget(opts) {
   const shimContent = `${OPENCODE_SHIM_MARKER}\nexport { default } from ${JSON.stringify(fileUrl)};\n`;
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
   fs.writeFileSync(destPath, shimContent, 'utf8');
+
+  const legacyPath = path.join(path.dirname(destPath), 'open-rattle.mjs');
+  if (legacyPath !== destPath && fs.existsSync(legacyPath)) {
+    try {
+      const legacyStat = fs.lstatSync(legacyPath);
+      if (legacyStat.isFile() && fs.readFileSync(legacyPath, 'utf8').includes(OPENCODE_SHIM_MARKER)) {
+        fs.unlinkSync(legacyPath);
+      }
+    } catch {
+      // ignore cleanup errors on legacy shim
+    }
+  }
 
   const res = {
     status: 'installed',

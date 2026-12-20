@@ -52,11 +52,41 @@ Total API cost across all 4 scenarios: **`$0.011828`**
 
 - **`runtime-state-dir-leak` (`hooks/rattle-runtime.js`, fixed):** On the initial run, `SessionStart` (`rattle-activate.js`) wrote `.open-rattle-active` and `open-rattle-modes/<hash>` under `CLAUDE_CONFIG_DIR` (`~/.claude`) instead of honoring `OPEN_RATTLE_STATE_DIR`. Fixed by prioritizing `OPEN_RATTLE_STATE_DIR` in `detectHost()`, covered by `tests/hooks.test.js`, and re-verified live (`findings: []`, `leaked_claude_dir_flags_cleaned: []` across all 4 scenarios).
 
+## 3. Live Multi-CLI Sandbox Matrix (`npm run test:live`)
+
+Source: [`../scripts/live-sandbox-test.js`](../scripts/live-sandbox-test.js)  
+Saved proof: [`results/live-multi-cli-proof.json`](results/live-multi-cli-proof.json)  
+Timestamp: `2026-12-20T13:07:53.162Z` · Runtime: `Node v24.15.0` (`darwin`) · Mode: `--parallel`
+
+| Agent CLI | Status | Tool Guard Hook | Stop / Verify Gate | Wall Time |
+| --- | :---: | :---: | :---: | ---: |
+| **Claude Code** | `PASS` | `PreToolUse` (`PASS`) | `Stop` (`PASS`) | `26453 ms` |
+| **Antigravity (`agy`)** | `PASS` | `PreToolUse` (`PASS`) | `Stop` (`PASS`) | `91278 ms` |
+| **OpenAI Codex** | `PASS` | `PreToolUse` (`PASS`) | `Stop` (`PASS`) | `39129 ms` |
+| **GitHub Copilot CLI** | `PASS` | `preToolUse` (`PASS`) | — | `16257 ms` |
+| **OmO / Pi** | `PASS` | `tool_call` (`PASS`) | — | `21806 ms` |
+| **OpenCode `1.19.6`** | `PASS` | `tool.execute.before` (`PASS`) | — | `16274 ms` |
+| **Hermes Agent `v0.19.0`** | `PASS` | `pre_tool_call` (`PASS`) | `pre_verify` (`PASS`) | `21710 ms` |
+| **Gemini CLI `0.74.1`** | `SKIP` *(auth-gated)* | — | — | `set GEMINI_API_KEY` |
+| **Cursor Agent `2026.12.15`** | `SKIP` *(auth-gated)* | — | — | `cursor-agent login` |
+
+**Summary:** **`7 passed, 0 failed, 2 skipped`** (zero auth bypasses; skipped CLIs have no local API key/login).
+
+### Live Host Bugs Caught & Fixed
+
+- **OpenCode `1.19.6`:** Auto-discovers `.js`/`.ts` (not `.mjs`) in `.opencode/plugins/`, and sends camelCase `oldString`/`newString` on `edit`. Fixed in `scripts/install-agent.js`, `scripts/uninstall.js`, `hooks/rattle-contract-guard.js`, `.opencode/plugins/open-rattle.mjs`, and `__init__.py`.
+- **Hermes Agent `0.19.0`:** `pre_tool_call` requires `{"action": "block", "message": ...}` (ignoring `{"block": true}`), `pre_gateway_dispatch` requires `"action": "rewrite"`, and native `pre_verify` stop gate is now implemented in pure Python stdlib.
+- **Gemini CLI `0.74.1`:** Verified via `gemini hooks migrate --from-claude` that hook `timeout` values are **milliseconds** (not seconds). Updated `hooks/gemini-hooks.json` (`8000–25000` ms), added `BeforeAgent` & `SubagentStart`, and locked with `scripts/check-manifests.js`.
+- **Codex / OmO / Copilot:** Added `apply_patch` via `tool_input.command` (Codex) and `tool_input.input` (OmO), Copilot `edit` (`old_str`/`new_str`) and `create` (`file_text`), and root `plugin.json` hook path isolation.
+
 ## Reproducing
 
 ```bash
-# Deterministic 36-case benchmark (offline, ~13 ms)
+# Deterministic 36-case benchmark (offline, ~10 ms)
 node evals/run-deterministic-eval.mjs --write
+
+# Parallel 9-CLI live sandbox matrix (writes path-redacted proof JSON)
+node scripts/live-sandbox-test.js --parallel --write-proof evals/results/live-multi-cli-proof.json
 
 # Live Claude Code sandbox E2E (requires authenticated `claude` CLI; ~$0.013 with haiku)
 node evals/run-live-eval.mjs

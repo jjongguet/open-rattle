@@ -49,7 +49,7 @@ irm https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.ps1 | i
 Then run:
 
 ```sh
-# 1. Verify the 27-scenario anti-cheat & contract harness in <1s
+# 1. Verify the 32-scenario anti-cheat & contract harness in <1s
 open-rattle selftest
 
 # 2. Auto-detect installed coding agents on this machine
@@ -114,13 +114,13 @@ node ~/.local/share/open-rattle/cli/open-rattle.js install opencode            #
 node ~/.local/share/open-rattle/cli/open-rattle.js install opencode --project  # project shim
 ```
 
-This writes a marked ESM re-export shim pointing at `.opencode/plugins/open-rattle.mjs` inside your clone (do not copy `.opencode/plugins/*` directly, which breaks its sibling imports).
+This writes a marked ESM re-export shim (`.opencode/plugins/open-rattle.js`, auto-discovered by OpenCode 1.19+) pointing at `.opencode/plugins/open-rattle.mjs` inside your clone (do not copy `.opencode/plugins/*` directly, which breaks its sibling imports).
 
 Alternatively, reference `.opencode/plugins/open-rattle.mjs` directly in your `opencode.json`:
 
 ```json
 {
-  "plugins": ["~/.local/share/open-rattle/.opencode/plugins/open-rattle.mjs"]
+  "plugin": ["file:///path/to/.local/share/open-rattle/.opencode/plugins/open-rattle.mjs"]
 }
 ```
 
@@ -162,7 +162,7 @@ Hermes Agent discovers both the root `plugin.yaml` + `__init__.py` entry point a
 git clone https://github.com/jjongguet/open-rattle ~/.hermes/plugins/open-rattle
 ```
 
-Enable `open-rattle` in your Hermes config. `skills/` and `AGENTS.md` are shared directly, and the pure Python stdlib `pre_tool_call` guard works without Node.js.
+Enable `open-rattle` in your Hermes config. `skills/` and `AGENTS.md` are shared directly, and both the pure Python stdlib `pre_tool_call` guard and the native `pre_verify` stop/verification gate work without Node.js.
 
 ### GitHub Copilot CLI
 

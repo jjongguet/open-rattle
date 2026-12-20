@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import subprocess
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -348,6 +351,9 @@ def _extract_edit_pair(entry: Any) -> Optional[Tuple[str, str]]:
     if isinstance(entry.get("new_string"), str):
         old_s = entry["old_string"] if isinstance(entry.get("old_string"), str) else ""
         return (old_s, entry["new_string"])
+    if isinstance(entry.get("newString"), str):
+        old_s = entry["oldString"] if isinstance(entry.get("oldString"), str) else ""
+        return (old_s, entry["newString"])
     if isinstance(entry.get("new_str"), str):
         old_s = entry["old_str"] if isinstance(entry.get("old_str"), str) else ""
         return (old_s, entry["new_str"])
@@ -905,9 +911,319 @@ def _pre_tool_call(
 
     res = evaluate_pre_tool(str(name), inp, mode=mode)
     if res["action"] == "deny":
-        return {"block": True, "reason": res["reason"], "findings": res["findings"]}
+        return {
+            "action": "block",
+            "message": res["reason"],
+            "block": True,
+            "reason": res["reason"],
+            "findings": res["findings"],
+        }
     if res["action"] == "warn":
         return {"warning": res["reason"], "reason": res["reason"], "findings": res["findings"]}
+    return {}
+
+
+_DEFAULT_MAX_BLOCKS = 3
+_DEFAULT_BUDGET_SECS = 20
+_DEFAULT_RULE_TIMEOUT_SECS = 10
+
+
+def _strip_toml_comment(line: str) -> str:
+    in_single = False
+    in_double = False
+    escaped = False
+    for idx, ch in enumerate(line):
+        if in_double:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_double = False
+            continue
+        if in_single:
+            if ch == "'":
+                in_single = False
+            continue
+        if ch == '"':
+            in_double = True
+        elif ch == "'":
+            in_single = True
+        elif ch == "#":
+            return line[:idx]
+    return line
+
+
+def _parse_toml_value(raw: str) -> Any:
+    val = raw.strip()
+    if not val:
+        return ""
+    if val.startswith('"') and val.endswith('"') and len(val) >= 2:
+        inner = val[1:-1]
+        return re.sub(
+            r'\\(["\\ntr])',
+            lambda m: {"n": "\n", "t": "\t", "r": "\r"}.get(m.group(1), m.group(1)),
+            inner,
+        )
+    if val.startswith("'") and val.endswith("'") and len(val) >= 2:
+        return val[1:-1]
+    if val == "true":
+        return True
+    if val == "false":
+        return False
+    if re.match(r"^-?\d+$", val):
+        return int(val)
+    if re.match(r"^-?\d+\.\d+$", val):
+        return float(val)
+    return val
+
+
+def _parse_simple_rattle_toml(text: str) -> Dict[str, Any]:
+    result: Dict[str, Any] = {
+        "mode": None,
+        "circuit_breaker": {
+            "max_consecutive_blocks": _DEFAULT_MAX_BLOCKS,
+            "total_ensures_budget_secs": _DEFAULT_BUDGET_SECS,
+        },
+        "ensures": [],
+    }
+    clean = text.lstrip("\ufeff")
+    section = "root"
+    current_ensure: Optional[Dict[str, Any]] = None
+    for raw_line in clean.splitlines():
+        line = _strip_toml_comment(raw_line).strip()
+        if not line:
+            continue
+        if line == "[[ensures]]":
+            section = "ensures"
+            current_ensure = {}
+            result["ensures"].append(current_ensure)
+            continue
+        if line == "[circuit_breaker]":
+            section = "circuit_breaker"
+            current_ensure = None
+            continue
+        if line.startswith("["):
+            section = "other"
+            current_ensure = None
+            continue
+        if "=" not in line:
+            continue
+        key, raw_val = line.split("=", 1)
+        key = key.strip()
+        val = _parse_toml_value(raw_val)
+        if section == "root" and key == "mode" and isinstance(val, str):
+            result["mode"] = normalize_mode(val)
+        elif section == "circuit_breaker" and key in ("max_consecutive_blocks", "total_ensures_budget_secs"):
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
+                result["circuit_breaker"][key] = int(val)
+        elif section == "ensures" and current_ensure is not None:
+            if key in ("name", "cmd", "cwd", "expect_exit", "expect_stdout_contains", "expect_stdout_eq", "timeout_secs"):
+                current_ensure[key] = val
+    return result
+
+
+def _find_active_contract_files(start_cwd: str) -> Dict[str, Optional[Path]]:
+    contract_path: Optional[Path] = None
+    toml_path: Optional[Path] = None
+    root: Optional[Path] = None
+    cur = Path(start_cwd).resolve()
+    while True:
+        cand_contract = cur / ".rattle" / "contract.json"
+        if contract_path is None and cand_contract.is_file():
+            contract_path = cand_contract
+            root = root or cur
+        cand_toml = cur / "rattle.toml"
+        if toml_path is None and cand_toml.is_file():
+            toml_path = cand_toml
+            root = root or cur
+        if (contract_path is not None and toml_path is not None) or (cur / ".git").exists():
+            break
+        parent = cur.parent
+        if parent == cur:
+            break
+        cur = parent
+    return {"contract": contract_path, "toml": toml_path, "root": root}
+
+
+def _record_stop_block_state(session_id: str, reason: str, attempt: int) -> None:
+    state_dir = os.environ.get("OPEN_RATTLE_STATE_DIR", "").strip()
+    if not state_dir:
+        return
+    try:
+        stop_dir = Path(state_dir) / "stop-state"
+        stop_dir.mkdir(parents=True, exist_ok=True)
+        key = hashlib.sha256(f"hermes:{session_id or 'default'}".encode("utf-8")).hexdigest()[:16]
+        state_file = stop_dir / f"hermes-{key}.json"
+        prev_blocks = 0
+        if state_file.is_file():
+            try:
+                prev = json.loads(state_file.read_text(encoding="utf-8"))
+                if isinstance(prev, dict) and isinstance(prev.get("consecutive_blocks"), int):
+                    prev_blocks = prev["consecutive_blocks"]
+            except (OSError, json.JSONDecodeError):
+                prev_blocks = 0
+        consecutive = max(prev_blocks + 1, int(attempt) + 1)
+        payload = {
+            "consecutive_blocks": consecutive,
+            "last_reason": reason[:240],
+            "updated_at": int(time.time()),
+        }
+        tmp = state_file.with_name(f".{state_file.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+        os.replace(tmp, state_file)
+    except OSError:
+        pass
+
+
+def _run_ensures_rules(
+    rules: List[Dict[str, Any]],
+    cwd: Path,
+    budget_secs: int = _DEFAULT_BUDGET_SECS,
+) -> List[str]:
+    start = time.monotonic()
+    budget = max(1.0, float(budget_secs or _DEFAULT_BUDGET_SECS))
+    failures: List[str] = []
+    for idx, rule in enumerate(rules):
+        cmd = rule.get("cmd")
+        if not isinstance(cmd, str) or not cmd.strip():
+            continue
+        name = str(rule.get("name") or f"ensures-{idx + 1}").strip()
+        remaining = budget - (time.monotonic() - start)
+        if remaining <= 0:
+            failures.append(f"- {name} (`{cmd}`): total ensures budget ({int(budget)}s) exceeded")
+            continue
+        raw_to = rule.get("timeout_secs", _DEFAULT_RULE_TIMEOUT_SECS)
+        rule_timeout = float(raw_to) if isinstance(raw_to, (int, float)) and raw_to > 0 else _DEFAULT_RULE_TIMEOUT_SECS
+        timeout = min(remaining, max(0.1, rule_timeout))
+        rule_cwd = (cwd / str(rule["cwd"])).resolve() if isinstance(rule.get("cwd"), str) and rule["cwd"].strip() else cwd
+        expect_exit = rule["expect_exit"] if isinstance(rule.get("expect_exit"), int) and not isinstance(rule.get("expect_exit"), bool) else 0
+        try:
+            proc = subprocess.run(
+                cmd,
+                shell=True,
+                cwd=str(rule_cwd),
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+            rule_errors: List[str] = []
+            if proc.returncode != expect_exit:
+                rule_errors.append(f"exit {proc.returncode} (expected {expect_exit})")
+            stdout = proc.stdout or ""
+            if isinstance(rule.get("expect_stdout_contains"), str) and rule["expect_stdout_contains"] not in stdout:
+                rule_errors.append(f'stdout missing "{rule["expect_stdout_contains"]}"')
+            if isinstance(rule.get("expect_stdout_eq"), str):
+                if stdout.rstrip("\r\n") != rule["expect_stdout_eq"].rstrip("\r\n"):
+                    rule_errors.append("stdout mismatch")
+            if rule_errors:
+                failures.append(f"- {name} (`{cmd}`): {'; '.join(rule_errors)}")
+        except subprocess.TimeoutExpired:
+            failures.append(f"- {name} (`{cmd}`): timed out after {int(round(timeout))}s")
+        except OSError as exc:
+            failures.append(f"- {name} (`{cmd}`): spawn error: {exc}")
+    return failures
+
+
+def _pre_verify(
+    session_id: str = "",
+    coding: bool = False,
+    attempt: int = 0,
+    cwd: Optional[str] = None,
+    **_: Any,
+) -> Dict[str, Any]:
+    """Hermes pre_verify verification/stop gate backed by .rattle/contract.json & rattle.toml."""
+    if os.environ.get("OPEN_RATTLE_BYPASS") == "1" or os.environ.get("OPEN_RATTLE_ENSURES") == "0":
+        return {}
+
+    sid = str(session_id or "")
+    active_cwd = cwd or os.getcwd()
+    files = _find_active_contract_files(active_cwd)
+    contract_path = files["contract"]
+    toml_path = files["toml"]
+    root_dir = files["root"] or Path(active_cwd).resolve()
+
+    if contract_path is None and toml_path is None:
+        return {}
+
+    toml_cfg: Optional[Dict[str, Any]] = None
+    if toml_path is not None:
+        try:
+            toml_cfg = _parse_simple_rattle_toml(toml_path.read_text(encoding="utf-8"))
+        except OSError:
+            toml_cfg = None
+
+    effective_mode = (_SESSION_MODES.get(sid) if sid else None) or (toml_cfg.get("mode") if toml_cfg else None) or read_default_mode()
+    if effective_mode == "off":
+        return {}
+
+    cb = (toml_cfg or {}).get("circuit_breaker") or {}
+    max_blocks = int(cb.get("max_consecutive_blocks") or _DEFAULT_MAX_BLOCKS)
+    budget_secs = int(cb.get("total_ensures_budget_secs") or _DEFAULT_BUDGET_SECS)
+    try:
+        attempt_num = int(attempt or 0)
+    except (TypeError, ValueError):
+        attempt_num = 0
+    if attempt_num >= max_blocks:
+        return {}
+
+    contract: Optional[Dict[str, Any]] = None
+    if contract_path is not None:
+        try:
+            parsed = json.loads(contract_path.read_text(encoding="utf-8").lstrip("\ufeff"))
+            if isinstance(parsed, dict):
+                contract = parsed
+        except (OSError, json.JSONDecodeError):
+            contract = None
+
+    def _block(msg: str) -> Dict[str, Any]:
+        _record_stop_block_state(sid, msg, attempt_num)
+        return {"action": "continue", "message": msg, "decision": "block", "reason": msg}
+
+    if contract is not None:
+        status = contract.get("status").strip().lower() if isinstance(contract.get("status"), str) else ""
+        if status in ("blocked", "deferred"):
+            return {}
+        if status == "open":
+            checks = contract.get("checks") if isinstance(contract.get("checks"), dict) else {}
+            unmet = [k for k, v in checks.items() if v is not True]
+            detail = f" (unmet checks: {', '.join(unmet)})" if unmet else ""
+            return _block(
+                f'open-rattle: .rattle/contract.json is still "open"{detail}. '
+                'Close open goals and set status to "done" (or "blocked" if genuinely stuck).'
+            )
+        if status in ("done", "closed"):
+            problems: List[str] = []
+            open_goals = contract.get("open_goals")
+            if isinstance(open_goals, list) and open_goals:
+                problems.append(f"non-empty open_goals ({len(open_goals)})")
+            checks = contract.get("checks")
+            if isinstance(checks, dict):
+                unmet = [k for k, v in checks.items() if v is not True]
+                if unmet:
+                    problems.append(f"unmet checks: {', '.join(unmet)}")
+            if problems:
+                return _block(f'open-rattle: contract.json is "{status}" with {"; ".join(problems)}.')
+
+    # Combine ensures rules from rattle.toml and contract.json
+    rules: List[Dict[str, Any]] = []
+    if toml_cfg and isinstance(toml_cfg.get("ensures"), list) and (contract is not None or (coding and effective_mode in ("full", "strict"))):
+        for r in toml_cfg["ensures"]:
+            if isinstance(r, dict):
+                rules.append(r)
+    if contract and isinstance(contract.get("ensures"), list):
+        for r in contract["ensures"]:
+            if isinstance(r, dict):
+                rules.append(r)
+
+    if not rules:
+        return {}
+
+    failures = _run_ensures_rules(rules, root_dir, budget_secs=budget_secs)
+    if failures:
+        return _block(
+            f"open-rattle ensures check failed ({len(failures)}/{len(rules)}):\n" + "\n".join(failures)
+        )
     return {}
 
 
@@ -977,8 +1293,8 @@ def _make_pre_gateway_dispatch(ctx: Any) -> Callable[..., Any]:
             return None
 
         if isinstance(event, dict):
-            return {**event, "text": rewritten, "rewritten": True}
-        return {"text": rewritten, "rewritten": True}
+            return {**event, "action": "rewrite", "text": rewritten, "rewritten": True}
+        return {"action": "rewrite", "text": rewritten, "rewritten": True}
 
     return _pre_gateway_dispatch
 
@@ -1058,6 +1374,7 @@ def register(ctx: Any) -> None:
         register_hook("pre_llm_call", _pre_llm_call)
         register_hook("pre_tool_call", _pre_tool_call)
         register_hook("pre_gateway_dispatch", _make_pre_gateway_dispatch(ctx))
+        register_hook("pre_verify", _pre_verify)
 
     register_command = getattr(ctx, "register_command", None)
     if callable(register_command):
@@ -1083,6 +1400,7 @@ __all__ = [
     "VALID_MODES",
     "_check_slash_access",
     "_pre_llm_call",
+    "_pre_verify",
     "_skills_dir",
     "build_injected_context",
     "evaluate_pre_tool",
