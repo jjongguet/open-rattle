@@ -1,0 +1,4 @@
+/target
+.rattle/receipts.jsonl
+.worktrees/
+.DS_Store

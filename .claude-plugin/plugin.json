@@ -1,0 +1,24 @@
+{
+  "name": "yourrattle",
+  "displayName": "yourrattle",
+  "version": "0.1.0",
+  "description": "Drop-in deterministic requires/ensures contract gate (Rust single binary) for AI coding agents.",
+  "author": {
+    "name": "jjongguet"
+  },
+  "homepage": "https://github.com/jjongguet/yourrattle",
+  "repository": "https://github.com/jjongguet/yourrattle",
+  "license": "Apache-2.0",
+  "keywords": [
+    "hooks",
+    "guardrails",
+    "requires",
+    "ensures",
+    "contracts",
+    "rust",
+    "safety"
+  ],
+  "skills": [
+    "./skills/yourrattle"
+  ]
+}
