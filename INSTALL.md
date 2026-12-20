@@ -1,6 +1,6 @@
 # Installing open-rattle
 
-`open-rattle` (`0.2.0` — current `main` source, not yet tagged or published to npm as `v0.2.0`) ships zero-binary rules, skills, and slash commands for 25+ coding agents, plus zero-dependency Node.js lifecycle hooks and a standalone CLI (`detect`, `install`, `audit`, `check`, `selftest`).
+`open-rattle` (`0.2.0`) ships rules, skills, and slash commands for 25+ coding agents, native lifecycle hooks for 8 agents, and a standalone CLI (`detect`, `install`, `audit`, `check`, `selftest`).
 
 > Not affiliated with, sponsored by, or endorsed by Anthropic. Apache-2.0 licensed. See [README.md](./README.md) · [한국어](./i18n/README.ko.md) · [Agent Portability Matrix](./docs/agent-portability.md) · [Examples](./examples/README.md) · [Threat Model](./docs/threat-model.md).
 
@@ -35,27 +35,28 @@
 
 ## Day-1 Quickstart (Detect & Install)
 
-Every command below works **today** from GitHub or a local clone — no npm publish required:
+Install the CLI and auto-wire detected direct hosts (Cursor, Gemini CLI, OpenCode) in one line:
 
 ```sh
-# 1. Verify the 24-scenario anti-cheat & contract harness in <1s
-npx --yes --allow-git=all github:jjongguet/open-rattle selftest
-
-# 2. Auto-detect installed coding agents on this machine
-npx --yes --allow-git=all github:jjongguet/open-rattle detect
-
-# 3. Install rules/hooks for detected agents (or pass specific targets)
-npx --yes --allow-git=all github:jjongguet/open-rattle install
-```
-
-Or run directly from a local clone (no `npx` required):
-
-```sh
+# macOS / Linux / WSL
 curl -fsSL https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.sh | bash
 # Preview without modifying files:
 curl -fsSL https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.sh | bash -s -- --dry-run
 # Windows PowerShell:
 irm https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.ps1 | iex
+```
+
+Then run:
+
+```sh
+# 1. Verify the 27-scenario anti-cheat & contract harness in <1s
+open-rattle selftest
+
+# 2. Auto-detect installed coding agents on this machine
+open-rattle detect
+
+# 3. Configure detected direct hosts or inspect plugin commands
+open-rattle install --all
 ```
 
 > **npm availability:** Package-registry commands using `@jjongguet/open-rattle` (for example `npx @jjongguet/open-rattle` and `opencode plugin add @jjongguet/open-rattle`) become available **after `v0.2.0` is published to npm**. Until then, use the `github:jjongguet/open-rattle`, marketplace, or local-clone commands shown throughout this guide.
@@ -337,19 +338,21 @@ For editors and CLI agents without native plugin/hook manifests, copy the matchi
 Run via `open-rattle <cmd>` (after installing with `install.sh` / `install.ps1`) or `node cli/open-rattle.js <cmd>` from a clone:
 
 ```sh
-npx --yes --allow-git=all github:jjongguet/open-rattle init               # Create starter rattle.toml
-npx --yes --allow-git=all github:jjongguet/open-rattle contract init      # Create starter .rattle/contract.json
-npx --yes --allow-git=all github:jjongguet/open-rattle check [--json]     # Execute declared ensures checks now
-npx --yes --allow-git=all github:jjongguet/open-rattle audit [--json]     # Deterministic git-diff anti-cheat scan (any editor/CI)
-npx --yes --allow-git=all github:jjongguet/open-rattle detect [--json]    # Detect installed coding agents
-npx --yes --allow-git=all github:jjongguet/open-rattle install [agent|auto] # Install rules/hooks for detected or named agent
-npx --yes --allow-git=all github:jjongguet/open-rattle uninstall          # Remove open-rattle entries safely
-npx --yes --allow-git=all github:jjongguet/open-rattle mode               # Show active mode
-npx --yes --allow-git=all github:jjongguet/open-rattle mode strict        # Set mode (lite | full | strict | off)
-npx --yes --allow-git=all github:jjongguet/open-rattle selftest           # Run 24 deterministic anti-cheat scenarios
-npx --yes --allow-git=all github:jjongguet/open-rattle cursor install     # Wire Cursor lifecycle hooks (--project for repo scope)
-npx --yes --allow-git=all github:jjongguet/open-rattle cursor uninstall   # Remove Cursor lifecycle hooks
-npx --yes --allow-git=all github:jjongguet/open-rattle doctor [--json]    # Inspect installed hooks and config
+open-rattle init                  # Create starter rattle.toml
+open-rattle contract init         # Create starter .rattle/contract.json
+open-rattle check [--json]        # Execute declared ensures checks now
+open-rattle audit [--json]        # Deterministic git-diff anti-cheat scan (any editor/CI)
+open-rattle detect [--json]       # Detect installed coding agents
+open-rattle install [agent|auto|all] [--all] # Install rules/hooks for detected or named agent
+open-rattle uninstall             # Remove open-rattle entries safely
+open-rattle mode                  # Show active mode
+open-rattle mode strict           # Set mode (lite | full | strict | off)
+open-rattle selftest              # Run 27 deterministic anti-cheat scenarios
+open-rattle cursor install        # Wire Cursor lifecycle hooks (--project for repo scope)
+open-rattle cursor uninstall      # Remove Cursor lifecycle hooks
+open-rattle gemini install        # Wire Gemini CLI lifecycle hooks (--project for repo scope)
+open-rattle gemini uninstall      # Remove Gemini CLI lifecycle hooks
+open-rattle doctor [--json]       # Inspect installed hooks and config
 ```
 
 ## Settings & Environment Variables
@@ -388,7 +391,7 @@ Precedence: session override (`/open-rattle <mode>`) → `OPEN_RATTLE_DEFAULT_MO
 Remove locally registered `open-rattle` hooks and entries via the CLI or cleanup script without clobbering unrelated config:
 
 ```sh
-npx --yes --allow-git=all github:jjongguet/open-rattle uninstall
+open-rattle uninstall
 # or from a local clone:
 node scripts/uninstall.js
 ```

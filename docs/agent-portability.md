@@ -1,6 +1,6 @@
 # Agent Portability Matrix
 
-`open-rattle` (`0.2.0` — current `main` source, not yet tagged or published to npm as `v0.2.0`) follows a single-source-of-truth (SSOT) adapter design: contract rules, the 5 pillars, modes, and anti-cheating invariants live once in [`AGENTS.md`](../AGENTS.md) and [`skills/`](../skills/open-rattle/SKILL.md), and every host artifact below is a thin manifest, rule copy, or bridge over that shared core.
+`open-rattle` (`0.2.0`) follows a single-source-of-truth (SSOT) adapter design: contract rules, the 5 pillars, modes, and anti-cheating invariants live once in [`AGENTS.md`](../AGENTS.md) and [`skills/`](../skills/open-rattle/SKILL.md), and every host artifact below is a thin manifest, rule copy, or bridge over that shared core.
 
 See [INSTALL.md](../INSTALL.md) for step-by-step setup and uninstall instructions, [README.md](../README.md) for the overview, and [threat-model.md](./threat-model.md) for honest enforcement boundaries.
 
