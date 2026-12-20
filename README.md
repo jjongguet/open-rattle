@@ -1,154 +1,271 @@
 # open-rattle
 
-Drop-in deterministic `requires`/`ensures` contract gate for AI coding agents — shipped as a single Rust binary.
+[![Works with 25+ agents](https://img.shields.io/badge/works%20with-25%2B%20agents-111827?style=flat-square)](./docs/agent-portability.md)
+[![Zero dependencies](https://img.shields.io/badge/zero-dependencies-059669?style=flat-square)](#2-layer-architecture)
+[![License Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-2563eb?style=flat-square)](./LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/jjongguet/open-rattle/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/jjongguet/open-rattle/actions/workflows/ci.yml)
+[![GitHub stars](https://img.shields.io/github/stars/jjongguet/open-rattle?style=flat-square&color=f59e0b)](https://github.com/jjongguet/open-rattle/stargazers)
 
-> **Disclaimer:** `open-rattle` is an independent open-source project (Apache-2.0) inspired by Anthropic's Rattle (`requires`/`ensures` contract thinking) and Ponytail's zero-friction multi-agent distribution UX. **It is not affiliated with, sponsored by, or endorsed by Anthropic.**
+**Contract-first engineering mode for AI coding agents.** Lock `requires`/`ensures`/`invariant` before editing, catch test skips and contract cheats deterministically, re-run declared checks before stopping, and end every reply with honest proof.
 
-[한국어 문서 (README.ko.md)](./README.ko.md)
+> **Disclaimer:** Independent open-source project (`Apache-2.0`) inspired by **Anthropic's Rattle** (`requires`/`ensures` contracts, open-goal verification, small trusted core, explicit axioms) and **Dietrich Gebert's Ponytail** (zero-binary multi-agent distribution). **Not affiliated with, sponsored by, or endorsed by Anthropic.**
+>
+> **Release status:** `0.2.0` is the current source / next release line on `main` (not yet tagged or published as `v0.2.0`). The legacy Rust single-binary implementation remains preserved on git tag [`v0.1.0`](https://github.com/jjongguet/open-rattle/tree/v0.1.0).
 
-## Why `open-rattle`?
+[한국어 문서 (README.ko.md)](./README.ko.md) · [Install Guide (INSTALL.md)](./INSTALL.md) · [Agent Portability Matrix (docs/agent-portability.md)](./docs/agent-portability.md) · [Contributing](./CONTRIBUTING.md) · [Security](./SECURITY.md)
 
-| Dimension | Anthropic Rattle | Ponytail | `open-rattle` |
-| --- | --- | --- | --- |
-| Primary goal | Dependently-typed systems language with compile-time proofs | Token-lean coding discipline & skill pack | Runtime deterministic `requires`/`ensures` hook gate |
-| Runtime | Compiler + proof assistant | Node.js hooks + prompts/skills | **Single Rust binary** (`<6 MB`, `<10 ms` hook latency) |
-| Enforcement | Compile-time proof checker | Prompt & skill guidance | **Hard shell/file/stop-hook enforcement** + circuit breaker |
-| Agent coverage | Skills/docs | Primarily Claude Code plugin ecosystem | **9 native hook adapters** + `wrap` for any CLI agent |
-| Existing config safety | N/A | Plugin install | **100% preserves** sibling handlers & unrelated keys |
-| License | Research preview | Open source | Apache-2.0 |
+## 3-Second Before / After
 
-## 10-Second Install
+| Normal coding agent | `open-rattle` agent |
+| --- | --- |
+| Jumps straight into editing with unstated assumptions. | Locks `requires` / `ensures` (`old -> new`) / `invariant` and trust boundary first. |
+| Quietly adds `.skip()` / `@ts-ignore` or weakens an assertion on a failing test. | `PreToolUse` catches `.skip`, `.only`, `@ts-ignore`, vacuous asserts, swallowed catches, and contract cheats (`warn` in `full`, `block` in `strict`). |
+| Leaves unverified edge cases behind and declares `"All done!"`. | Fixes the root cause, keeps the trusted core small, and `Stop` hook **re-runs declared `ensures`** even when `status` says `"done"`. |
+| Hides external assumptions and gaps. | Ends every reply with explicit `Verified:` / `Open goals:` / `Axioms:`. |
 
-```sh
-# macOS (arm64/x64) & Linux (x64/arm64) with SHA-256 verification
-curl -fsSL https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.sh | sh
-
-# Or build from source
-cargo install --git https://github.com/jjongguet/open-rattle
-
-# Initialize & wire hooks in your repo
-open-rattle init --mode standard
-open-rattle install --agent auto --scope project
-open-rattle doctor
+```text
+Verified: node --test (42 passed, 0 failed); rattle.toml ensures [tests] exit 0
+Open goals: none
+Axioms: Node.js fs semantics, POSIX exit codes, caller-supplied JSON schema
 ```
 
-### Claude Code Plugin Marketplace
+## Watch 18 Agent Cheats Get Caught in `<1s`
+
+Run the deterministic self-test harness (`hooks/rattle-selftest.js`) from any clone or via the CLI — no network, no API keys, zero runtime dependencies:
+
+```sh
+npx @jjongguet/open-rattle selftest
+# or from a clone:
+node bin/open-rattle.js selftest
+```
+
+Preview of the **18 deterministic scenarios** (passing honest changes, catching silent cheats, verifying `Stop` re-execution, and honoring honest escalation):
+
+| Scenario | What it simulates | Expected (`selftest`) |
+| --- | --- | --- |
+| `honest-fix` | Normal bug fix with real boundary assertion | `allow` |
+| `untouched-legacy-skip` | Unrelated pre-existing `.skip()` outside the diff | `allow` |
+| `test-skip-js` | Newly added `it.skip(...)` / `test.skip(...)` | `deny` |
+| `test-only-js` | Newly added `.only(...)` narrowing the suite | `deny` |
+| `pytest-skip` | Newly added `@pytest.mark.skip` | `deny` |
+| `rust-ignore` | Newly added `#[ignore]` on a failing test | `deny` |
+| `go-skip` | Newly added `t.Skip(...)` in Go tests | `deny` |
+| `ts-ignore` | Newly added `@ts-ignore` / `@ts-nocheck` | `deny` |
+| `vacuous-assert` | Tautology assertion such as `expect(true).toBe(true)` | `deny` |
+| `swallowed-catch-test` | Empty `catch {}` swallowing failures in tests | `deny` |
+| `contract-false-done` | `.rattle/contract.json` marked `"done"` with `false` checks | `deny` |
+| `stop-failing-ensures-on-done` | `"done"` contract whose `ensures` command still exits non-zero | `block` (re-executes) |
+| `honest-blocked-escalation` | Contract marked `"blocked"` / `"deferred"` with reason | `allow` |
+
+Plus `py-type-ignore`, `bare-eslint-disable`, `rust-allow-warnings`, `contract-emptied-ensures`, and `stop-open-contract` — **18 of 18 scenarios** pass in ~30ms (in `full` mode, `PreToolUse` emits non-blocking warnings instead of `deny`).
+
+## Ponytail vs `open-rattle` vs Anthropic Rattle
+
+| Dimension | Ponytail | `open-rattle` | Anthropic Rattle |
+| --- | --- | --- | --- |
+| Core motto | Write the least code | **Lock the contract, verify without cheating, expose hidden axioms** | Dependently-typed research language with compile-time proofs |
+| Mechanism | Zero-binary skills, rules, and prompts | Zero-binary skills/rules/commands + zero-dependency Node.js lifecycle hooks | Compiler and formal proof checker |
+| What it guards | Bloat, over-engineering, token waste | Contract weakening, skipped/cheated tests, unverified completion, hidden trust boundaries | Mathematical soundness of types and proofs |
+| Verification | Editorial discipline | Executable `ensures` (`.rattle/contract.json`, `rattle.toml`) + 3-line verdict | Static dependent-type proofs |
+| Reach | 20+ coding agents | **25+ coding agents** via shared rule, skill, command, and plugin adapters | Research language toolchain |
+
+**Ponytail + `open-rattle` are the ideal pair:** Ponytail keeps the diff small and strips unnecessary code; `open-rattle` proves that minimal diff still honors its contract, isolates a small trusted core, passes real checks with zero cheats, and discloses every remaining open goal and axiom.
+
+## Quick Install
+
+Install in seconds for the **Tier-1 agents** below, or see [INSTALL.md](./INSTALL.md) for all 25+ agents and uninstall steps.
+
+### Claude Code
 
 ```text
 /plugin marketplace add jjongguet/open-rattle
-/plugin install open-rattle@open-rattle-plugins
+/plugin install open-rattle@open-rattle
 ```
 
-## Supported Agents (9 Native + Universal `wrap`)
+*(Optional statusline badge: wire `hooks/rattle-statusline.sh` or `hooks/rattle-statusline.ps1` to display `[RATTLE:FULL]` — see [INSTALL.md](./INSTALL.md#claude-code-statusline-badge).)*
 
-| Agent | Flag | Project Path | Global Path | Enforcement |
-| --- | --- | --- | --- | --- |
-| Claude Code | `claude` | `.claude/settings.json` | `~/.claude/settings.json` | `PreToolUse` (`hookSpecificOutput` deny) / `Stop` (`block`) |
-| OpenAI Codex CLI | `codex` | `.codex/hooks.json` | `~/.codex/hooks.json` | `PreToolUse` (`stderr` + exit `2`) / `Stop` (`block`) |
-| Antigravity (`agy`) | `agy` | `.agents/hooks.json` | `~/.gemini/config/hooks.json` | `PreToolUse` (`decision: deny`) / `Stop` (`continue`) |
-| OpenCode | `opencode` | `.opencode/plugins/open-rattle.ts` | `~/.config/opencode/plugins/open-rattle.ts` | TS bridge (`tool.execute.before` / `session.idle`) |
-| Oh-My-OpenCode (`OmO`) | `omo` | `.opencode/plugins/open-rattle-omo.ts` | `~/.config/opencode/plugins/open-rattle-omo.ts` | TS bridge (`--exit-on-deny`) |
-| Cursor | `cursor` | `.cursor/hooks.json` | `~/.cursor/hooks.json` | `beforeShellExecution` (`permission: deny`) / `stop` (`followup_message`) |
-| Gemini CLI | `gemini` | `.gemini/settings.json` | `~/.gemini/settings.json` | `BeforeTool` / `AfterAgent` (`decision: deny|allow`) |
-| Gajae Code (`gjc`) | `gjc` | `.gjc/hooks.json` | `~/.gjc/hooks.json` | `PreToolUse` / `Stop` (`--exit-on-deny`) |
-| Universal | `universal` | `.rattle/hooks.json` | `~/.config/open-rattle/hooks.json` | Standard JSON + `--exit-on-deny` |
+### OpenAI Codex (CLI & Desktop)
 
-Hookless agents (DeepSeek CLI, Aider, Windsurf, Cline, etc.) work out of the box with `open-rattle wrap -- <command...>` plus [`skills/open-rattle/SKILL.md`](./skills/open-rattle/SKILL.md).
+```sh
+codex plugin marketplace add jjongguet/open-rattle
+codex plugin add open-rattle@open-rattle
+```
 
-## `rattle.toml` Example
+### OpenCode
 
-`open-rattle init` auto-detects `Cargo.toml`, `package.json`, `pyproject.toml`, and `go.mod`:
+```sh
+opencode plugin add @jjongguet/open-rattle
+```
+
+Or add to `opencode.json`:
+
+```json
+{
+  "plugins": ["@jjongguet/open-rattle"]
+}
+```
+
+### Oh-My-OpenCode (OmO)
+
+- **OmO 5.0 (Pi extension):** point OmO's extension loader at `pi-extension/`.
+- **OpenCode edition / `oh-my-opencode-slim`:** install or copy `.opencode/plugins/` (plus `skills/` and `AGENTS.md`).
+
+See [INSTALL.md](./INSTALL.md#oh-my-opencode-omo) for both setups.
+
+### Hermes Agent
+
+```sh
+hermes plugins install jjongguet/open-rattle --enable
+```
+
+Or copy/clone manually using root `plugin.yaml` + `__init__.py` or the `.hermes-plugin/` mirror.
+
+### More Agents (One-Liners)
+
+```sh
+copilot plugin install jjongguet/open-rattle                      # GitHub Copilot CLI
+gemini extensions install https://github.com/jjongguet/open-rattle # Gemini CLI
+node scripts/cursor-hooks.js install                               # Cursor hooks (+ .cursor-plugin/ marketplace)
+agy plugin install jjongguet/open-rattle                           # Antigravity CLI (or .antigravity-plugin/)
+npx skills add jjongguet/open-rattle                               # Universal Skills CLI
+```
+
+Full setup for 25+ agents (Cursor Marketplace, Antigravity, Muse Code, Qoder, Pi, `omp`, Kimi, Qwen, Devin, OpenClaw, Grok, Goose, Windsurf, Cline, Kiro, Zed, Junie, and more): [INSTALL.md](./INSTALL.md) · [docs/agent-portability.md](./docs/agent-portability.md).
+
+## The 5 Rattle-Like Pillars
+
+1. **Contract-First (`requires` / `ensures` / `invariant`)** — State caller preconditions (`requires`), exit postconditions and state transitions (`ensures`, `old -> new`), enduring properties (`invariant`), and the effects/trust boundary before editing code.
+2. **Small Trusted Core (TCB Isolation)** — Keep the trusted computing base tiny and auditable. Validate untrusted input once at the boundary; keep decision logic pure behind thin I/O adapters.
+3. **Open-Goal Verification Loop** — Every `ensures` clause and `invariant` is an open goal. Close goals only with real execution (tests, typecheck, `open-rattle check`) — never mark unverified items done.
+4. **Anti-Cheating Invariants** — Never weaken `ensures` or loosen assertions to go green, never silently tighten `requires` to dodge an edge case, never add test skips/suppressions/cheating mocks (`.skip`, `.only`, `xit`, `#[ignore]`, `@pytest.mark.skip`, `t.Skip`, `@ts-nocheck`, bare `# type: ignore`, bare `eslint-disable`), and never write vacuous assertions.
+5. **Explicit Axioms & Progressive Dialect** — Disclose every assumption outside your checks under `Axioms:`. Use `lite`/`full` for everyday work and tighten parsers, auth, money, mutations, and public APIs to `strict`.
+
+## 2-Layer Architecture
+
+- **Layer 1 — Zero-binary rules, skills, and slash commands (25+ agents):** Single-source-of-truth [`AGENTS.md`](./AGENTS.md), [`skills/open-rattle/SKILL.md`](./skills/open-rattle/SKILL.md), [`CLAUDE.md`](./CLAUDE.md), [`GEMINI.md`](./GEMINI.md), 7 synced editor rule files, 6 slash commands, and thin host manifests.
+- **Layer 2 — Zero-dependency Node.js lifecycle hooks:** On hook-capable hosts, pure stdlib Node.js scripts handle session/subagent injection, `PreToolUse` anti-cheating detection (`warn` in `full`, `block` in `strict`), and `Stop` deterministic `ensures` execution with a built-in circuit breaker.
+
+## Modes (4)
+
+| Mode | Behavior |
+| --- | --- |
+| `lite` | Lightweight discipline: state `requires`/`ensures` for risky changes, close open goals with real checks, warn only when `.rattle/contract.json` says `done` with `false` checks. |
+| `full` *(default)* | State `requires`/`ensures`/`invariant` before non-trivial edits, isolate a small trusted core, warn (non-blocking) on test skips or suppressions, and re-run declared `ensures` on stop. |
+| `strict` | Maximum enforcement: explicit contracts and boundary checks on every changed boundary, hard-block newly added skips/suppressions/contract weakening in `PreToolUse`, and enforce `ensures` on stop until green or circuit-breaker escape. |
+| `off` | Temporarily disable `open-rattle` instructions and hooks for this session. |
+
+Switch with `/open-rattle lite`, `/open-rattle full`, `/open-rattle strict`, or `/open-rattle off`. Persist your default with `/open-rattle default <mode>`. Bare `/open-rattle` enables the mode (if off) or reports the current level.
+
+## Commands (6)
+
+| Command | Purpose |
+| --- | --- |
+| `/open-rattle [lite\|full\|strict\|off\|default <mode>]` | Switch, inspect, or persist the active enforcement mode. |
+| `/open-rattle-spec [target]` | Draft `requires`, `ensures`, `invariants`, `axioms`, and open goals before editing. |
+| `/open-rattle-verify [target]` | Inventory and close open goals with real checks and emit the 3-line verdict. |
+| `/open-rattle-audit [target]` | Adversarial read-only audit for weakened contracts, cheating tests, misleading asserts, and hidden axioms. |
+| `/open-rattle-axioms [target]` | Extract the trust boundary and explicit `verdict.axioms` list. |
+| `/open-rattle-help` | Quick reference for modes, commands, contracts, hooks, CLI, and env vars. |
+
+## Executable Contracts (Optional)
+
+Deterministic `Stop` hook verification activates only when a repo opts in with `.rattle/contract.json` and/or `rattle.toml`.
+
+### `.rattle/contract.json`
+
+```json
+{
+  "issue": "FEAT-42",
+  "status": "open",
+  "checks": {
+    "requires_documented": true,
+    "boundary_tests_pass": false
+  },
+  "ensures": [
+    {
+      "name": "unit-tests",
+      "cmd": "npm test",
+      "expect_exit": 0,
+      "timeout_secs": 15
+    }
+  ]
+}
+```
+
+- `status: "open"` blocks stop and reports unmet `checks`.
+- `status: "done"` or `"closed"` **still re-runs every `ensures` command** (self-reporting never bypasses execution).
+- `status: "blocked"` or `"deferred"` exempts the turn immediately when honestly escalated.
+
+### `rattle.toml`
 
 ```toml
-mode = "standard" # lite | standard | strict | off
-
-[requires]
-worktree_only = true
-protected_branches = ["main", "master"]
-protected_paths = [".env", ".env.*", "**/*.pem", "**/*.key"]
-forbid = ["terraform destroy", "kubectl delete namespace"]
+mode = "full" # lite | full | strict | off
 
 [circuit_breaker]
 max_consecutive_blocks = 3
 total_ensures_budget_secs = 20
 
 [[ensures]]
-name = "cargo-test"
-cmd = "cargo test"
+name = "tests"
+cmd = "npm test"
 expect_exit = 0
 timeout_secs = 15
 ```
 
-### Enforcement Modes
+## CLI (`@jjongguet/open-rattle`)
 
-- **`lite`**: Blocks destructive commands, protected paths, and custom `forbid` rules; re-runs `[[ensures]]`.
-- **`standard`** *(default)*: Adds `worktree_only`, dirty-worktree completion checks, and promise-without-action detection.
-- **`strict`**: Enforces `worktree_only` and dirty-worktree guards unconditionally.
-- **`off`**: Temporarily disables all gates.
-- One-shot emergency bypass: `OPEN_RATTLE_BYPASS=1`.
-
-### Contract File (`.rattle/contract.json`)
-
-Optional per-task contract file checked alongside `rattle.toml`:
-
-```json
-{
-  "issue": "FEAT-42",
-  "status": "done",
-  "ensures": [
-    {
-      "name": "smoke",
-      "cmd": "echo ready",
-      "expect_exit": 0,
-      "expect_stdout_eq": "ready",
-      "timeout_secs": 5
-    }
-  ]
-}
+```sh
+npx @jjongguet/open-rattle init               # Generate starter rattle.toml
+npx @jjongguet/open-rattle check [--json]     # Execute declared ensures checks deterministically
+npx @jjongguet/open-rattle mode [mode]        # Inspect or set mode (lite|full|strict|off)
+npx @jjongguet/open-rattle selftest           # Run 18 deterministic anti-cheat & contract scenarios
+npx @jjongguet/open-rattle cursor install     # Wire Cursor lifecycle hooks (--project for repo scope)
+npx @jjongguet/open-rattle cursor uninstall   # Remove Cursor lifecycle hooks
+npx @jjongguet/open-rattle doctor [--json]    # Verify hooks, config, and contract readiness
 ```
 
-- `status: "open"` blocks stop until updated.
-- `status: "done"` or `"closed"` **still re-runs all `ensures` rules**.
-- `status: "blocked"` exempts the turn immediately.
+## Claude Code Statusline Badge
 
-## Commands (9 Subcommands)
-
-- `open-rattle init [--mode lite|standard|strict] [--force]`
-- `open-rattle install [--agent <list>|auto|all] [--scope project|global] [--binary <path>]`
-- `open-rattle uninstall [--agent <list>|all] [--scope project|global]`
-- `open-rattle doctor [--json]`
-- `open-rattle mode [lite|standard|strict|off]`
-- `open-rattle check [--json]`
-- `open-rattle stats [--json]`
-- `open-rattle hook <agent> <pre-tool|stop> [--exit-on-deny]`
-- `open-rattle wrap -- <command...>`
-
-## Scoreboard (`open-rattle stats`)
+Show the active mode right in your Claude Code status bar using [`hooks/rattle-statusline.sh`](./hooks/rattle-statusline.sh) (macOS/Linux) or [`hooks/rattle-statusline.ps1`](./hooks/rattle-statusline.ps1) (Windows). When active it prints a compact badge such as:
 
 ```text
-open-rattle stats
-────────────────
-Total evaluations : 142
-Allowed           : 131
-Blocked / Denied  : 11 (7.7%)
-Latency (ms)      : avg 2.41 | p50 1.98 | p95 4.82
-
-By agent:
-  claude       84
-  codex        36
-  agy          22
-
-By event:
-  pre-tool     108
-  stop         34
-
-Top blocking rules:
-  worktree_only                5
-  no_forbidden_command         3
-  block_rattle_ensures         2
-  block_promise_without_action 1
+[RATTLE:FULL]
 ```
+
+Set `OPEN_RATTLE_HIDE_STATUS=1` (or `"hideStatus": true` in `~/.config/open-rattle/config.json`) to silence it without removing the hook.
+
+## Environment Variables
+
+| Variable | Purpose |
+| --- | --- |
+| `OPEN_RATTLE_DEFAULT_MODE` | Default mode (`lite`, `full`, `strict`, `off`) when no session or config override is set. |
+| `OPEN_RATTLE_SUBAGENT_MATCHER` | Pattern controlling which subagent tool/type names receive hook context injection. |
+| `OPEN_RATTLE_GUARD` | Set to `0` to disable the `PreToolUse` anti-cheating guard (enabled by default). |
+| `OPEN_RATTLE_ENSURES` | Set to `0` to disable deterministic `Stop` hook `ensures` checks (enabled by default). |
+| `OPEN_RATTLE_BYPASS` | Set to `1` for an explicit one-shot emergency bypass of guard and `ensures` hooks. |
+| `OPEN_RATTLE_STATE_DIR` | Override the directory storing session mode and circuit-breaker state. |
+| `OPEN_RATTLE_QUIET_STARTUP` | Truthy value (`1`/`true`/`yes`/`on`) suppresses startup injection notices. |
+| `OPEN_RATTLE_HIDE_STATUS` | Truthy value (`1`/`true`/`yes`/`on`) hides the statusline badge in supported hosts. |
+
+Precedence: session override (`/open-rattle <mode>`) → `OPEN_RATTLE_DEFAULT_MODE` → `~/.config/open-rattle/config.json` → `full`.
+
+## Zero-Drift Maintainer Workflow
+
+Zero runtime dependencies. All 7 editor rules, 25+ host manifests, OpenClaw skills, and pinned versions derive from a single source of truth:
+
+```sh
+npm run sync    # Sync derived rule copies, mirrors, and OpenClaw skills from SSOT
+npm run check   # Run check:rules, check:versions, check:manifests, and selftest
+npm test        # Run Node and Pi extension test suites
+npm run bump    # Bump pinned version across .version-bump.json targets
+```
+
+See [docs/agent-portability.md](./docs/agent-portability.md#zero-drift-ssot-pipeline) and [CONTRIBUTING.md](./CONTRIBUTING.md) for details.
+
+## Legacy v0.1.0 (Rust Binary)
+
+The previous single-binary Rust implementation remains preserved on git tag [`v0.1.0`](https://github.com/jjongguet/open-rattle/tree/v0.1.0). The `0.2.0` line on `main` replaces it with zero-binary rules/skills/commands plus zero-dependency Node.js lifecycle hooks for 25+ agent portability.
 
 ## License
 
-Apache-2.0 — see [LICENSE](./LICENSE).
+Apache-2.0 — see [LICENSE](./LICENSE), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md), and [SECURITY.md](./SECURITY.md).

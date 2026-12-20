@@ -1,0 +1,62 @@
+{
+  "description": "open-rattle contract-first engineering hooks for Claude Code and Codex",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const p=require('path'),r=process.env.CLAUDE_PLUGIN_ROOT||process.env.PLUGIN_ROOT;if(r)require(p.join(r.split(p.win32.sep).join(p.posix.sep),process.argv[1]))\" hooks/rattle-activate.js",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const p=require('path'),r=process.env.CLAUDE_PLUGIN_ROOT||process.env.PLUGIN_ROOT;if(r)require(p.join(r.split(p.win32.sep).join(p.posix.sep),process.argv[1]))\" hooks/rattle-subagent.js",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const p=require('path'),r=process.env.CLAUDE_PLUGIN_ROOT||process.env.PLUGIN_ROOT;if(r)require(p.join(r.split(p.win32.sep).join(p.posix.sep),process.argv[1]))\" hooks/rattle-mode-tracker.js",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const p=require('path'),r=process.env.CLAUDE_PLUGIN_ROOT||process.env.PLUGIN_ROOT;if(r)require(p.join(r.split(p.win32.sep).join(p.posix.sep),process.argv[1]))\" hooks/rattle-contract-guard.js",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const p=require('path'),r=process.env.CLAUDE_PLUGIN_ROOT||process.env.PLUGIN_ROOT;if(r)require(p.join(r.split(p.win32.sep).join(p.posix.sep),process.argv[1]))\" hooks/rattle-ensures.js",
+            "timeout": 25
+          }
+        ]
+      }
+    ]
+  }
+}

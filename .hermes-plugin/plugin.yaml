@@ -1,0 +1,23 @@
+name: open-rattle
+version: "0.2.0"
+description: "Contract-first engineering mode inspired by Anthropic's Rattle: lock requires/ensures/invariants before coding, keep a small trusted core, close open goals with real checks, and never fake a pass."
+author: jjongguet
+homepage: https://github.com/jjongguet/open-rattle
+license: Apache-2.0
+provides_hooks:
+  - pre_llm_call
+  - pre_gateway_dispatch
+provides_commands:
+  - open-rattle
+  - open-rattle-spec
+  - open-rattle-verify
+  - open-rattle-audit
+  - open-rattle-axioms
+  - open-rattle-help
+provides_skills:
+  - open-rattle
+  - open-rattle-spec
+  - open-rattle-verify
+  - open-rattle-audit
+  - open-rattle-axioms
+  - open-rattle-help

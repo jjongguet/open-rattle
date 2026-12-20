@@ -1,0 +1,423 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '../..');
+const SKILLS_DIR = path.join(REPO_ROOT, 'skills');
+const COMMANDS_DIR = path.resolve(__dirname, '../command');
+
+const {
+  DEFAULT_MODE,
+  RUNTIME_MODES,
+  getDefaultMode,
+  getQuietStartup,
+  getHideStatus,
+  normalizeMode,
+  readModeFlag,
+  writeModeFlag,
+  writeDefaultMode,
+  isDeactivationCommand,
+} = require(path.join(REPO_ROOT, 'hooks/rattle-config.js'));
+
+const {
+  getRattleInstructions,
+  filterSkillBodyForMode,
+} = require(path.join(REPO_ROOT, 'hooks/rattle-instructions.js'));
+
+const {
+  evaluatePreTool,
+} = require(path.join(REPO_ROOT, 'hooks/rattle-contract-guard.js'));
+
+const {
+  parseCommandFile,
+  parseSkillFile,
+} = require('./open-rattle-frontmatter.cjs');
+
+const SKILL_NAMES = [
+  'open-rattle',
+  'open-rattle-spec',
+  'open-rattle-verify',
+  'open-rattle-audit',
+  'open-rattle-axioms',
+  'open-rattle-help',
+];
+
+function getFlagPath() {
+  const xdgConfig = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  return path.join(xdgConfig, 'opencode', '.open-rattle-active');
+}
+
+function readMode() {
+  const flagPath = getFlagPath();
+  const stored = readModeFlag(flagPath);
+  const normalized = normalizeMode(stored);
+  if (normalized) return normalized;
+  const fallback = normalizeMode(getDefaultMode());
+  return fallback || DEFAULT_MODE || 'full';
+}
+
+function writeMode(mode) {
+  const normalized = normalizeMode(mode);
+  if (!normalized) {
+    throw new Error(`Invalid open-rattle mode: ${mode}`);
+  }
+  const flagPath = getFlagPath();
+  fs.mkdirSync(path.dirname(flagPath), { recursive: true });
+  writeModeFlag(flagPath, normalized);
+  return normalized;
+}
+
+function isRuntimeMode(mode) {
+  const allowed = Array.isArray(RUNTIME_MODES) && RUNTIME_MODES.length > 0
+    ? RUNTIME_MODES
+    : ['lite', 'full', 'strict', 'off'];
+  return allowed.includes(mode);
+}
+
+function loadSkills() {
+  const skills = [];
+  for (const name of SKILL_NAMES) {
+    const skillPath = path.join(SKILLS_DIR, name, 'SKILL.md');
+    if (!fs.existsSync(skillPath)) continue;
+    const parsed = parseSkillFile(skillPath);
+    skills.push({
+      id: parsed.name || name,
+      name: parsed.name || name,
+      description: parsed.description,
+      content: parsed.body,
+      body: parsed.body,
+      filePath: skillPath,
+    });
+  }
+  return skills;
+}
+
+function loadCommands() {
+  const commands = [];
+  for (const name of SKILL_NAMES) {
+    const commandPath = path.join(COMMANDS_DIR, `${name}.md`);
+    if (fs.existsSync(commandPath)) {
+      const parsed = parseCommandFile(commandPath);
+      commands.push({
+        name: parsed.name || name,
+        description: parsed.description,
+        template: parsed.template,
+        argumentHint: parsed.argumentHint,
+        filePath: commandPath,
+      });
+      continue;
+    }
+
+    const skillPath = path.join(SKILLS_DIR, name, 'SKILL.md');
+    if (fs.existsSync(skillPath)) {
+      const parsed = parseSkillFile(skillPath);
+      commands.push({
+        name: parsed.name || name,
+        description: parsed.description,
+        template: parsed.body,
+        argumentHint: parsed.argumentHint,
+        filePath: skillPath,
+      });
+    }
+  }
+  return commands;
+}
+
+function applyModeCommand(rawArgs) {
+  const text = String(rawArgs || '').trim();
+  const tokens = text.length > 0 ? text.split(/\s+/) : [];
+
+  if (tokens.length === 0) {
+    const current = readMode();
+    if (current === 'off') {
+      const restored = normalizeMode(getDefaultMode()) || DEFAULT_MODE || 'full';
+      return {
+        action: 'switch',
+        mode: writeMode(restored),
+        message: `open-rattle mode activated: ${restored}`,
+      };
+    }
+    return {
+      action: 'status',
+      mode: current,
+      message: `open-rattle mode is currently: ${current}`,
+    };
+  }
+
+  const head = tokens[0].toLowerCase();
+  if (head === 'default') {
+    const target = normalizeMode(tokens[1]);
+    if (!target || !isRuntimeMode(target)) {
+      return {
+        action: 'error',
+        mode: readMode(),
+        message: `Usage: /open-rattle default <lite|full|strict|off>`,
+      };
+    }
+    writeDefaultMode(target);
+    return {
+      action: 'default',
+      mode: target,
+      message: `open-rattle default mode set to: ${target}`,
+    };
+  }
+
+  if (head === 'status') {
+    const current = readMode();
+    return {
+      action: 'status',
+      mode: current,
+      message: `open-rattle mode is currently: ${current}`,
+    };
+  }
+
+  const target = normalizeMode(head);
+  if (target && isRuntimeMode(target)) {
+    return {
+      action: 'switch',
+      mode: writeMode(target),
+      message: `open-rattle mode switched to: ${target}`,
+    };
+  }
+
+  return {
+    action: 'noop',
+    mode: readMode(),
+    message: null,
+  };
+}
+
+function buildContextPayload(cwd) {
+  const mode = readMode();
+  if (mode === 'off') return '';
+  const instructions = getRattleInstructions(mode, cwd || process.cwd());
+  return instructions ? String(instructions).trim() : '';
+}
+
+const RATTLE_MARKER = 'OPEN-RATTLE MODE ACTIVE';
+
+function hasRattleInstructions(entries) {
+  return entries.some((entry) =>
+    typeof entry === 'string'
+      ? entry.includes(RATTLE_MARKER)
+      : typeof entry?.text === 'string' && entry.text.includes(RATTLE_MARKER)
+  );
+}
+
+function appendInstructionsToOutput(output, instructions) {
+  if (!instructions) return;
+  if (Array.isArray(output?.system)) {
+    if (!hasRattleInstructions(output.system)) {
+      output.system.push(instructions);
+    }
+  } else if (Array.isArray(output?.messages)) {
+    output.messages.push({ role: 'system', content: instructions });
+  } else if (output && typeof output === 'object') {
+    if (typeof output.system === 'string') {
+      if (!output.system.includes(RATTLE_MARKER)) {
+        output.system = `${output.system}\n\n${instructions}`;
+      }
+    } else if (typeof output.instructions === 'string') {
+      if (!output.instructions.includes(RATTLE_MARKER)) {
+        output.instructions = `${output.instructions}\n\n${instructions}`;
+      }
+    } else {
+      output.system = [instructions];
+    }
+  }
+}
+
+export default {
+  id: 'open-rattle',
+
+  async setup(ctx) {
+    if (!ctx) return;
+
+    const skills = loadSkills();
+    const commands = loadCommands();
+
+    if (typeof ctx.skills?.register === 'function') {
+      for (const skill of skills) {
+        const mode = readMode();
+        const body = skill.name === 'open-rattle' && mode !== 'off'
+          ? filterSkillBodyForMode(skill.body, mode)
+          : skill.body;
+        await ctx.skills.register({
+          name: skill.name,
+          description: skill.description,
+          content: body,
+        });
+      }
+    } else if (typeof ctx.skill?.register === 'function') {
+      for (const skill of skills) {
+        const mode = readMode();
+        const body = skill.name === 'open-rattle' && mode !== 'off'
+          ? filterSkillBodyForMode(skill.body, mode)
+          : skill.body;
+        await ctx.skill.register({
+          name: skill.name,
+          description: skill.description,
+          content: body,
+        });
+      }
+    }
+
+    const registerCommand =
+      typeof ctx.commands?.register === 'function'
+        ? ctx.commands.register.bind(ctx.commands)
+        : typeof ctx.command?.register === 'function'
+          ? ctx.command.register.bind(ctx.command)
+          : null;
+
+    if (registerCommand) {
+      for (const cmd of commands) {
+        await registerCommand({
+          name: cmd.name,
+          description: cmd.description,
+          template: cmd.template,
+          execute: cmd.name === 'open-rattle'
+            ? async (args) => applyModeCommand(args)
+            : undefined,
+        });
+      }
+    }
+
+    const hookFn =
+      typeof ctx.session?.hook === 'function'
+        ? ctx.session.hook.bind(ctx.session)
+        : null;
+
+    if (hookFn) {
+      const addRuleset = async (input, output) => {
+        const mode = readMode();
+        if (mode === 'off') return;
+        const instructions = getRattleInstructions(mode, input?.cwd || process.cwd());
+        if (!instructions) return;
+        const text = String(instructions).trim();
+        if (Array.isArray(output?.system)) {
+          if (!hasRattleInstructions(output.system)) {
+            output.system.push({ type: 'text', text });
+          }
+        } else {
+          appendInstructionsToOutput(output, text);
+        }
+      };
+
+      await hookFn('context', addRuleset);
+      await hookFn('compaction', addRuleset);
+    }
+
+    if (typeof ctx.tool?.hook === 'function') {
+      await ctx.tool.hook('tool.execute.before', async (input, output) => {
+        const mode = readMode();
+        if (mode === 'off') return;
+
+        const res = evaluatePreTool(
+          {
+            tool_name: input?.tool,
+            tool_input: output?.args ?? input?.args,
+            cwd: input?.cwd || process.cwd(),
+          },
+          mode
+        );
+
+        if (res?.action === 'deny') {
+          throw new Error(res.reason || 'Blocked by open-rattle contract guard.');
+        }
+
+        if (res?.action === 'warn' && typeof ctx.log === 'function') {
+          ctx.log(res.reason || 'open-rattle contract guard warning.');
+        }
+      });
+    }
+
+    if (!getQuietStartup() && !getHideStatus() && typeof ctx.log === 'function') {
+      ctx.log(`open-rattle active (mode: ${readMode()})`);
+    }
+  },
+
+  async server({ client } = {}) {
+    return {
+      async config(cfg) {
+        if (!cfg || typeof cfg !== 'object') return;
+        cfg.command = cfg.command || {};
+        for (const cmd of loadCommands()) {
+          cfg.command[cmd.name] = {
+            description: cmd.description,
+            template: cmd.template,
+          };
+        }
+
+        cfg.skills = cfg.skills || {};
+        const paths = Array.isArray(cfg.skills.paths) ? cfg.skills.paths : [];
+        if (!paths.includes(SKILLS_DIR)) {
+          paths.push(SKILLS_DIR);
+        }
+        cfg.skills.paths = paths;
+      },
+
+      async 'experimental.chat.system.transform'(input, output) {
+        const instructions = buildContextPayload(input?.cwd || process.cwd());
+        if (!instructions) return;
+        appendInstructionsToOutput(output, instructions);
+      },
+
+      async 'command.execute.before'(input) {
+        const commandName = String(input?.command || '').replace(/^\//, '').trim().toLowerCase();
+        const rawArgs = String(input?.arguments || input?.args || '').trim();
+
+        if (commandName === 'open-rattle') {
+          const result = applyModeCommand(rawArgs);
+          if (client?.app?.log && result.message) {
+            await client.app.log({
+              body: {
+                service: 'open-rattle',
+                level: result.action === 'error' ? 'warn' : 'info',
+                message: result.message,
+              },
+            });
+          }
+          return;
+        }
+
+        const fullInput = commandName ? `/${commandName} ${rawArgs}`.trim() : rawArgs;
+        if (fullInput && isDeactivationCommand(fullInput)) {
+          writeMode('off');
+        }
+      },
+
+      async 'tool.execute.before'(input, output) {
+        const mode = readMode();
+        if (mode === 'off') return;
+
+        const res = evaluatePreTool(
+          {
+            tool_name: input?.tool,
+            tool_input: output?.args,
+            cwd: process.cwd(),
+          },
+          mode
+        );
+
+        if (res && res.action === 'deny') {
+          throw new Error(res.reason || 'Blocked by open-rattle contract guard.');
+        }
+
+        if (res && res.action === 'warn' && client?.app?.log) {
+          await client.app.log({
+            body: {
+              service: 'open-rattle',
+              level: 'warn',
+              message: res.reason || 'open-rattle contract guard warning.',
+            },
+          });
+        }
+      },
+    };
+  },
+};
