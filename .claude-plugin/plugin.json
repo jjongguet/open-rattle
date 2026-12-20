@@ -9,6 +9,10 @@
   "homepage": "https://github.com/jjongguet/open-rattle",
   "repository": "https://github.com/jjongguet/open-rattle",
   "license": "Apache-2.0",
+  "icon": "./.claude-plugin/icon.png",
+  "network": {
+    "hosts": []
+  },
   "keywords": [
     "open-rattle",
     "rattle",

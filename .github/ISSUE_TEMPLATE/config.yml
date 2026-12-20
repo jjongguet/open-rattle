@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security Policy
-    url: https://github.com/jjongguet/open-rattle/blob/main/SECURITY.md
+    url: https://github.com/jjongguet/open-rattle/blob/main/.github/SECURITY.md
     about: Please report security vulnerabilities privately via GitHub Security Advisories.
   - name: Contributing Guide
-    url: https://github.com/jjongguet/open-rattle/blob/main/CONTRIBUTING.md
+    url: https://github.com/jjongguet/open-rattle/blob/main/.github/CONTRIBUTING.md
     about: SSOT rules, sync/check workflow, and contract-first PR expectations.

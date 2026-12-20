@@ -7,6 +7,7 @@ license: Apache-2.0
 provides_hooks:
   - pre_llm_call
   - pre_gateway_dispatch
+  - pre_tool_call
 provides_commands:
   - open-rattle
   - open-rattle-spec

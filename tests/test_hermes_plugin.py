@@ -293,6 +293,38 @@ class HermesPluginTests(unittest.TestCase):
         self.assertEqual(emptied_ensures["action"], "deny")
         self.assertTrue(any(f["id"] == "contract-ensures-emptied" for f in emptied_ensures["findings"]))
 
+    def _parse_yaml_list_section(self, yaml_path: Path, section: str) -> list[str]:
+        lines = yaml_path.read_text(encoding="utf-8").splitlines()
+        in_section = False
+        items: list[str] = []
+        for raw in lines:
+            stripped = raw.strip()
+            if not in_section:
+                if stripped == f"{section}:":
+                    in_section = True
+                continue
+            if not stripped or stripped.startswith("#"):
+                continue
+            if not raw[0].isspace() and not stripped.startswith("- "):
+                break
+            if stripped.startswith("- "):
+                item = stripped[2:].split("#", 1)[0].strip().strip("'\"")
+                items.append(item)
+            else:
+                break
+        return items
+
+    def test_plugin_yaml_manifests_list_pre_tool_call_hook(self):
+        for manifest_path in (REPO_ROOT / "plugin.yaml", REPO_ROOT / ".hermes-plugin" / "plugin.yaml"):
+            with self.subTest(manifest=str(manifest_path.relative_to(REPO_ROOT))):
+                self.assertTrue(manifest_path.is_file(), f"missing manifest: {manifest_path}")
+                hooks = self._parse_yaml_list_section(manifest_path, "provides_hooks")
+                self.assertIn(
+                    "pre_tool_call",
+                    hooks,
+                    f"{manifest_path.relative_to(REPO_ROOT)} provides_hooks missing pre_tool_call: {hooks}",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

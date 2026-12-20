@@ -7,9 +7,16 @@ const path = require('node:path');
 const { getConfigPath, getStateDir } = require('../hooks/rattle-config');
 const cursorHooks = require('./cursor-hooks');
 
+const OPENCODE_SHIM_MARKER = '// Installed by open-rattle';
+
 function envDir(name, fallback) {
   const value = process.env[name];
   return value && value.trim() ? value.trim() : fallback;
+}
+
+function getOpenCodeShimPath() {
+  const xdgConfigHome = envDir('XDG_CONFIG_HOME', path.join(os.homedir(), '.config'));
+  return path.join(xdgConfigHome, 'opencode', 'plugins', 'open-rattle.mjs');
 }
 
 function getTargets() {
@@ -56,6 +63,23 @@ function uninstall() {
     fs.rmSync(target, { recursive: true, force: true });
     removed.push(target);
     console.log(`Removed: ${target}`);
+  }
+
+  const opencodeShim = getOpenCodeShimPath();
+  try {
+    const stat = fs.lstatSync(opencodeShim);
+    if (stat.isFile()) {
+      const content = fs.readFileSync(opencodeShim, 'utf8');
+      if (content.includes(OPENCODE_SHIM_MARKER)) {
+        fs.rmSync(opencodeShim, { force: true });
+        removed.push(opencodeShim);
+        console.log(`Removed: ${opencodeShim}`);
+      }
+    }
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') {
+      throw err;
+    }
   }
 
   try {

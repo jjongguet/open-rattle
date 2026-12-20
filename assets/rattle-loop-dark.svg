@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 220" width="920" height="220" role="img" aria-labelledby="rld-title rld-desc">
+  <title id="rld-title">open-rattle 5-step contract loop (dark)</title>
+  <desc id="rld-desc">Five steps: 01 Contract (requires / ensures), 02 Isolate (small TCB), 03 Guard (PreToolUse / audit), 04 Re-run (Stop / check), 05 Verdict (Verified / Axioms), with a dashed return loop from Re-run back to Guard on failure.</desc>
+  <defs>
+    <style>
+      .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+    </style>
+    <marker id="arr-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1.5 1.5L8.5 5L1.5 8.5" fill="none" stroke="#6e7681" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-loop-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1.5 1.5L8.5 5L1.5 8.5" fill="none" stroke="#d29922" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- Native GitHub Dark Canvas -->
+  <rect x="0.5" y="0.5" width="919" height="219" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+
+  <!-- Step 01: Contract -->
+  <g transform="translate(24, 30)">
+    <rect x="0" y="0" width="152" height="114" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="16" y="0" width="44" height="3" rx="1.5" fill="#58a6ff"/>
+    <text x="16" y="30" class="mono" font-size="11.5" font-weight="700" fill="#58a6ff">01</text>
+    <text x="16" y="56" class="sans" font-size="15.5" font-weight="700" fill="#f0f6fc">Contract</text>
+    <text x="16" y="79" class="mono" font-size="11.5" fill="#8b949e">requires / ensures</text>
+    <text x="16" y="96" class="mono" font-size="11.5" fill="#8b949e">invariant</text>
+  </g>
+
+  <line x1="178" y1="87" x2="201" y2="87" stroke="#6e7681" stroke-width="1.8" marker-end="url(#arr-d)"/>
+
+  <!-- Step 02: Isolate -->
+  <g transform="translate(204, 30)">
+    <rect x="0" y="0" width="152" height="114" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="16" y="0" width="44" height="3" rx="1.5" fill="#a371f7"/>
+    <text x="16" y="30" class="mono" font-size="11.5" font-weight="700" fill="#bc8cff">02</text>
+    <text x="16" y="56" class="sans" font-size="15.5" font-weight="700" fill="#f0f6fc">Isolate</text>
+    <text x="16" y="79" class="mono" font-size="11.5" fill="#8b949e">small TCB</text>
+    <text x="16" y="96" class="mono" font-size="11.5" fill="#8b949e">pure core + I/O</text>
+  </g>
+
+  <line x1="358" y1="87" x2="381" y2="87" stroke="#6e7681" stroke-width="1.8" marker-end="url(#arr-d)"/>
+
+  <!-- Step 03: Guard -->
+  <g transform="translate(384, 30)">
+    <rect x="0" y="0" width="152" height="114" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="16" y="0" width="44" height="3" rx="1.5" fill="#d29922"/>
+    <text x="16" y="30" class="mono" font-size="11.5" font-weight="700" fill="#e3b341">03</text>
+    <text x="16" y="56" class="sans" font-size="15.5" font-weight="700" fill="#f0f6fc">Guard</text>
+    <text x="16" y="79" class="mono" font-size="11.5" fill="#8b949e">PreToolUse / audit</text>
+    <text x="16" y="96" class="mono" font-size="11.5" fill="#8b949e">block skips</text>
+  </g>
+
+  <line x1="538" y1="87" x2="561" y2="87" stroke="#6e7681" stroke-width="1.8" marker-end="url(#arr-d)"/>
+
+  <!-- Step 04: Re-run -->
+  <g transform="translate(564, 30)">
+    <rect x="0" y="0" width="152" height="114" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+    <rect x="16" y="0" width="44" height="3" rx="1.5" fill="#39c5cf"/>
+    <text x="16" y="30" class="mono" font-size="11.5" font-weight="700" fill="#56d4dd">04</text>
+    <text x="16" y="56" class="sans" font-size="15.5" font-weight="700" fill="#f0f6fc">Re-run</text>
+    <text x="16" y="79" class="mono" font-size="11.5" fill="#8b949e">Stop / check</text>
+    <text x="16" y="96" class="mono" font-size="11.5" fill="#8b949e">verify ensures</text>
+  </g>
+
+  <line x1="718" y1="87" x2="741" y2="87" stroke="#6e7681" stroke-width="1.8" marker-end="url(#arr-d)"/>
+
+  <!-- Step 05: Verdict -->
+  <g transform="translate(744, 30)">
+    <rect x="0" y="0" width="152" height="114" rx="10" fill="#161b22" stroke="#2ea043" stroke-width="1.4"/>
+    <rect x="16" y="0" width="44" height="3" rx="1.5" fill="#3fb950"/>
+    <text x="16" y="30" class="mono" font-size="11.5" font-weight="700" fill="#3fb950">05</text>
+    <text x="16" y="56" class="sans" font-size="15.5" font-weight="700" fill="#f0f6fc">Verdict</text>
+    <text x="16" y="79" class="mono" font-size="11.5" fill="#7ee787">Verified / Axioms</text>
+    <text x="16" y="96" class="mono" font-size="11.5" fill="#7ee787">Open goals</text>
+  </g>
+
+  <!-- Return arc on failure -->
+  <path d="M640 144 L640 176 Q640 184 632 184 L468 184 Q460 184 460 176 L460 148" fill="none" stroke="#d29922" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arr-loop-d)"/>
+  <rect x="464" y="172" width="172" height="22" rx="6" fill="#0d1117"/>
+  <text x="550" y="187" class="mono" font-size="11.5" font-weight="600" fill="#e3b341" text-anchor="middle">fail -&gt; fix root cause</text>
+</svg>

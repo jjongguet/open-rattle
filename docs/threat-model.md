@@ -71,4 +71,4 @@ Security and correctness claims depend on these external assumptions outside `op
 
 ## Reporting Vulnerabilities
 
-See [`SECURITY.md`](../SECURITY.md) for responsible disclosure instructions.
+See [`SECURITY.md`](../.github/SECURITY.md) for responsible disclosure instructions.

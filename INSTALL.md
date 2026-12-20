@@ -39,21 +39,21 @@ Every command below works **today** from GitHub or a local clone — no npm publ
 
 ```sh
 # 1. Verify the 24-scenario anti-cheat & contract harness in <1s
-npx github:jjongguet/open-rattle selftest
+npx --yes --allow-git=all github:jjongguet/open-rattle selftest
 
 # 2. Auto-detect installed coding agents on this machine
-npx github:jjongguet/open-rattle detect
+npx --yes --allow-git=all github:jjongguet/open-rattle detect
 
 # 3. Install rules/hooks for detected agents (or pass specific targets)
-npx github:jjongguet/open-rattle install
+npx --yes --allow-git=all github:jjongguet/open-rattle install
 ```
 
-Or run directly from a local clone:
+Or run directly from a local clone (no `npx` required):
 
 ```sh
-git clone https://github.com/jjongguet/open-rattle && cd open-rattle
-node bin/open-rattle.js detect
-node bin/open-rattle.js install
+git clone --depth 1 https://github.com/jjongguet/open-rattle.git && node open-rattle/bin/open-rattle.js selftest
+node open-rattle/bin/open-rattle.js detect
+node open-rattle/bin/open-rattle.js install
 ```
 
 > **npm availability:** Package-registry commands using `@jjongguet/open-rattle` (for example `npx @jjongguet/open-rattle` and `opencode plugin add @jjongguet/open-rattle`) become available **after `v0.2.0` is published to npm**. Until then, use the `github:jjongguet/open-rattle`, marketplace, or local-clone commands shown throughout this guide.
@@ -69,7 +69,7 @@ node bin/open-rattle.js install
 /plugin install open-rattle@open-rattle
 ```
 
-Registers `.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, and [`CLAUDE.md`](./CLAUDE.md).
+Registers `.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, and [`AGENTS.md`](./AGENTS.md).
 
 **CodeBuddy:**
 
@@ -107,9 +107,13 @@ Uses `.codex-plugin/`, `.agents/plugins/marketplace.json`, `hooks/claude-codex-h
 
 ```sh
 git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
+node ~/.local/share/open-rattle/bin/open-rattle.js install opencode            # global shim
+node ~/.local/share/open-rattle/bin/open-rattle.js install opencode --project  # project shim
 ```
 
-Reference `.opencode/plugins/` in your `opencode.json`:
+This writes a marked ESM re-export shim pointing at `.opencode/plugins/open-rattle.mjs` inside your clone (do not copy `.opencode/plugins/*` directly, which breaks its sibling imports).
+
+Alternatively, reference `.opencode/plugins/open-rattle.mjs` directly in your `opencode.json`:
 
 ```json
 {
@@ -117,8 +121,8 @@ Reference `.opencode/plugins/` in your `opencode.json`:
 }
 ```
 
-- **OpenCode V2:** Point your OpenCode V2 config at `.opencode/` (plugin, commands, and skills) or copy `.opencode/` into your project root.
-- **OpenCode V1:** Copy `.opencode/plugins/` into `~/.config/opencode/plugins/` (global) or `.opencode/plugins/` (project), and copy `AGENTS.md` + `skills/` into your repo.
+- **OpenCode V2:** Point your OpenCode V2 config at `.opencode/` (plugin, commands, and skills) or run `node bin/open-rattle.js install opencode --project` from your clone.
+- **OpenCode V1:** Run `node bin/open-rattle.js install opencode` (global) or `node bin/open-rattle.js install opencode --project` (project) from your clone, and add `AGENTS.md` + `skills/` to your repo.
 
 The plugin registers `tool.execute.before` (`patch`/`patchText` guard) and a non-blocking advisory `session.idle` contract check alongside context/compaction guidance.
 
@@ -137,7 +141,7 @@ Kilo Code supports `AGENTS.md` and OpenCode-compatible rule/skill layouts. Copy 
 `open-rattle` supports both Oh-My-OpenCode architectures:
 
 - **OmO 5.0 (Pi extension):** Clone the repository and register `pi-extension/` in your OmO 5.0 extensions config (or launch via the Pi extension loader pointing at `pi-extension/index.js`). Pair with `AGENTS.md` and `skills/`.
-- **OpenCode edition / `oh-my-opencode-slim`:** Clone the repo and reference `.opencode/plugins/open-rattle.mjs` in `opencode.json` (or copy `.opencode/plugins/` into `~/.config/opencode/plugins/` or `.opencode/plugins/`), alongside `skills/` and `AGENTS.md`. *(After `v0.2.0` npm publish, `@jjongguet/open-rattle` can also be added directly.)*
+- **OpenCode edition / `oh-my-opencode-slim`:** Clone the repo and run `node bin/open-rattle.js install opencode` (or `--project`) to write the marked ESM re-export shim pointing at `.opencode/plugins/open-rattle.mjs`, or reference `.opencode/plugins/open-rattle.mjs` directly in `opencode.json`, alongside `skills/` and `AGENTS.md`. *(After `v0.2.0` npm publish, `@jjongguet/open-rattle` can also be added directly.)*
 
 ### Hermes Agent
 
@@ -250,7 +254,7 @@ Kimi Code reads `.kimi-plugin/`:
 gemini extensions install https://github.com/jjongguet/open-rattle
 ```
 
-Uses `gemini-extension.json`, [`GEMINI.md`](./GEMINI.md), `commands/`, `skills/`, and `AGENTS.md`.
+Uses `gemini-extension.json`, `commands/`, `skills/`, and [`AGENTS.md`](./AGENTS.md).
 
 > **Note:** `open-rattle` intentionally does **not** ship `hooks/hooks.json`, because Gemini CLI auto-discovers `hooks/hooks.json` inside extensions/workspaces and would otherwise collide with host-specific hook files.
 
@@ -328,22 +332,22 @@ For editors and CLI agents without native plugin/hook manifests, copy the matchi
 
 ## CLI Setup & Daily Commands
 
-Zero runtime dependencies. Run **today** with `npx github:jjongguet/open-rattle ...` or `node bin/open-rattle.js ...` from a clone (`npx @jjongguet/open-rattle ...` becomes available after `v0.2.0` npm publish):
+Zero runtime dependencies. Run **today** with `npx --yes --allow-git=all github:jjongguet/open-rattle ...` or `node bin/open-rattle.js ...` from a clone (`npx @jjongguet/open-rattle ...` becomes available after `v0.2.0` npm publish):
 
 ```sh
-npx github:jjongguet/open-rattle init               # Create starter rattle.toml
-npx github:jjongguet/open-rattle contract init      # Create starter .rattle/contract.json
-npx github:jjongguet/open-rattle check [--json]     # Execute declared ensures checks now
-npx github:jjongguet/open-rattle audit [--json]     # Deterministic git-diff anti-cheat scan (any editor/CI)
-npx github:jjongguet/open-rattle detect [--json]    # Detect installed coding agents
-npx github:jjongguet/open-rattle install [agent|auto] # Install rules/hooks for detected or named agent
-npx github:jjongguet/open-rattle uninstall          # Remove open-rattle entries safely
-npx github:jjongguet/open-rattle mode               # Show active mode
-npx github:jjongguet/open-rattle mode strict        # Set mode (lite | full | strict | off)
-npx github:jjongguet/open-rattle selftest           # Run 24 deterministic anti-cheat scenarios
-npx github:jjongguet/open-rattle cursor install     # Wire Cursor lifecycle hooks (--project for repo scope)
-npx github:jjongguet/open-rattle cursor uninstall   # Remove Cursor lifecycle hooks
-npx github:jjongguet/open-rattle doctor [--json]    # Inspect installed hooks and config
+npx --yes --allow-git=all github:jjongguet/open-rattle init               # Create starter rattle.toml
+npx --yes --allow-git=all github:jjongguet/open-rattle contract init      # Create starter .rattle/contract.json
+npx --yes --allow-git=all github:jjongguet/open-rattle check [--json]     # Execute declared ensures checks now
+npx --yes --allow-git=all github:jjongguet/open-rattle audit [--json]     # Deterministic git-diff anti-cheat scan (any editor/CI)
+npx --yes --allow-git=all github:jjongguet/open-rattle detect [--json]    # Detect installed coding agents
+npx --yes --allow-git=all github:jjongguet/open-rattle install [agent|auto] # Install rules/hooks for detected or named agent
+npx --yes --allow-git=all github:jjongguet/open-rattle uninstall          # Remove open-rattle entries safely
+npx --yes --allow-git=all github:jjongguet/open-rattle mode               # Show active mode
+npx --yes --allow-git=all github:jjongguet/open-rattle mode strict        # Set mode (lite | full | strict | off)
+npx --yes --allow-git=all github:jjongguet/open-rattle selftest           # Run 24 deterministic anti-cheat scenarios
+npx --yes --allow-git=all github:jjongguet/open-rattle cursor install     # Wire Cursor lifecycle hooks (--project for repo scope)
+npx --yes --allow-git=all github:jjongguet/open-rattle cursor uninstall   # Remove Cursor lifecycle hooks
+npx --yes --allow-git=all github:jjongguet/open-rattle doctor [--json]    # Inspect installed hooks and config
 ```
 
 ## Settings & Environment Variables
@@ -382,7 +386,7 @@ Precedence: session override (`/open-rattle <mode>`) → `OPEN_RATTLE_DEFAULT_MO
 Remove locally registered `open-rattle` hooks and entries via the CLI or cleanup script without clobbering unrelated config:
 
 ```sh
-npx github:jjongguet/open-rattle uninstall
+npx --yes --allow-git=all github:jjongguet/open-rattle uninstall
 # or from a local clone:
 node scripts/uninstall.js
 ```
