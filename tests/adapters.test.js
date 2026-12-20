@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const BIN = path.join(ROOT, 'bin', 'open-rattle.js');
+const BIN = path.join(ROOT, 'cli', 'open-rattle.js');
 const OPENCODE_PLUGIN_PATH = path.join(ROOT, '.opencode', 'plugins', 'open-rattle.mjs');
 const cursorHooks = require(path.join(ROOT, 'scripts', 'cursor-hooks.js'));
 const { JSON_MANIFESTS, checkManifests } = require(path.join(ROOT, 'scripts', 'check-manifests.js'));
@@ -71,8 +71,8 @@ function withEnv(overrides, fn) {
   }
 }
 
-test('checker scripts pass: check-rule-copies, check-versions, check-manifests (25 manifests), check-doc-links', () => {
-  assert.equal(JSON_MANIFESTS.length, 25);
+test('checker scripts pass: check-rule-copies, check-versions, check-manifests (26 manifests), check-doc-links', () => {
+  assert.equal(JSON_MANIFESTS.length, 26);
   assert.deepEqual(checkManifests(), []);
   for (const script of ['check-rule-copies.js', 'check-versions.js', 'check-manifests.js', 'check-doc-links.js']) {
     const res = runNode([path.join(ROOT, 'scripts', script)]);
@@ -148,6 +148,8 @@ test('probe-agents.js returns all 16 agents with exact shape using injected file
   assert.equal(byId.get('goose').installed, false);
   assert.equal(byId.get('opencode').native_install_supported, true);
   assert.equal(byId.get('opencode').install_cmd, 'open-rattle install opencode');
+  assert.equal(byId.get('gemini').native_install_supported, true);
+  assert.equal(byId.get('gemini').install_cmd, 'open-rattle install gemini');
 });
 
 test('installAgent(opencode) manages shim lifecycle and generates importable ESM plugin', async () => {
@@ -257,9 +259,17 @@ test('npm pack tarball includes RULE_TARGETS sources, required assets/files, and
   const requiredFiles = [
     'assets/icon.png',
     '.claude-plugin/icon.png',
-    'bin/open-rattle.js',
+    'cli/open-rattle.js',
     'scripts/probe-agents.js',
     'scripts/install-agent.js',
+    'scripts/gemini-hooks.js',
+    'hooks.json',
+    'hooks/gemini-hooks.json',
+    'rules/AGENTS.md',
+    'rattle.toml',
+    'install.sh',
+    'install.ps1',
+    'i18n/README.ko.md',
     'after-install.md',
     '__init__.py',
     'plugin.yaml',
@@ -531,7 +541,9 @@ test('cursor-hooks.js installs idempotently, preserves siblings, uninstalls clea
     assert.equal(installedCmd.includes('""'), false);
     assert.equal(installedCmd.includes('./hooks/'), false);
     assert.equal(installedCmd.includes('OPEN_RATTLE_DIR'), false);
-    assert.match(installedCmd, /^node ".*\/hooks\/rattle-activate\.js"$/);
+    assert.match(installedCmd, /^node ".*\/hooks\/rattle-activate\.js" --host cursor$/);
+    assert.ok(Array.isArray(first.hooks.preToolUse) && first.hooks.preToolUse.length === 1);
+    assert.match(first.hooks.preToolUse[0].command, /rattle-contract-guard\.js" --host cursor$/);
 
     // Idempotent re-install
     const second = cursorHooks.install('project', dir);
@@ -558,7 +570,7 @@ test('cursor-hooks.js installs idempotently, preserves siblings, uninstalls clea
   }
 });
 
-test('bin/open-rattle.js supports --version, init, check --json, mode, and doctor --json', () => {
+test('cli/open-rattle.js supports --version, init, check --json, mode, and doctor --json', () => {
   const dir = makeTempDir();
   try {
     const env = {
@@ -699,6 +711,88 @@ test('bin/open-rattle.js supports --version, init, check --json, mode, and docto
     const auditFileJson = JSON.parse(auditFileMode.stdout);
     assert.equal(auditFileJson.ok, false);
     assert.ok(auditFileJson.findings.some((f) => f.id === 'test-skip'));
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('gemini-hooks.js installs idempotently, preserves siblings, uninstalls cleanly, and rejects malformed JSON', () => {
+  const geminiHooks = require(path.join(ROOT, 'scripts', 'gemini-hooks.js'));
+  const dir = makeTempDir('open-rattle-gemini-');
+  try {
+    const settingsFile = path.join(dir, '.gemini', 'settings.json');
+    fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
+    fs.writeFileSync(
+      settingsFile,
+      JSON.stringify(
+        {
+          theme: 'Default',
+          hooks: {
+            BeforeTool: [{ matcher: 'bash', hooks: [{ type: 'command', command: 'echo sibling' }] }],
+          },
+        },
+        null,
+        2
+      ),
+      'utf8'
+    );
+
+    const first = geminiHooks.install('project', dir);
+    assert.equal(first.path, settingsFile);
+    assert.equal(first.hooks.BeforeTool.length, 2);
+    assert.equal(first.hooks.SessionStart.length, 1);
+    assert.equal(first.hooks.AfterAgent.length, 1);
+
+    const second = geminiHooks.install('project', dir);
+    assert.equal(second.hooks.BeforeTool.length, 2);
+    assert.equal(second.hooks.SessionStart.length, 1);
+    const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+    assert.equal(saved.theme, 'Default');
+
+    const uninstalled = geminiHooks.uninstall('project', dir);
+    assert.equal(uninstalled.changed, true);
+    assert.equal(uninstalled.removed, false);
+    const after = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+    assert.equal(after.theme, 'Default');
+    assert.equal(after.hooks.BeforeTool.length, 1);
+    assert.equal(after.hooks.SessionStart, undefined);
+    assert.equal(after.hooks.AfterAgent, undefined);
+
+    fs.writeFileSync(settingsFile, '{ broken json', 'utf8');
+    assert.throws(() => geminiHooks.install('project', dir), SyntaxError);
+    assert.throws(() => geminiHooks.uninstall('project', dir), SyntaxError);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('installAgent(all) configures detected direct hooks and lists manual plugin commands', () => {
+  const dir = makeTempDir('open-rattle-install-all-');
+  try {
+    const fakeHome = path.join(dir, 'home');
+    fs.mkdirSync(path.join(fakeHome, '.cursor'), { recursive: true });
+    fs.mkdirSync(path.join(fakeHome, '.gemini'), { recursive: true });
+    fs.mkdirSync(path.join(fakeHome, '.claude'), { recursive: true });
+    const res = installAgent('all', {
+      cwd: dir,
+      dryRun: true,
+      env: { HOME: fakeHome, GEMINI_CLI_HOME: path.join(fakeHome, '.gemini') },
+      probeOpts: {
+        env: {},
+        homeDir: fakeHome,
+        pathDirs: [],
+        platform: 'linux',
+        existsFn: (p) =>
+          p === path.join(fakeHome, '.cursor') ||
+          p === path.join(fakeHome, '.gemini') ||
+          p === path.join(fakeHome, '.claude'),
+      },
+    });
+    assert.equal(res.mode, 'all');
+    assert.equal(res.status, 'dry-run');
+    assert.equal(res.installed.some((i) => i.agent === 'cursor'), true);
+    assert.equal(res.installed.some((i) => i.agent === 'gemini'), true);
+    assert.equal(res.manual.some((m) => m.id === 'claude'), true);
   } finally {
     cleanupTempDir(dir);
   }

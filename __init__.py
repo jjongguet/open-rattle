@@ -47,6 +47,7 @@ _WRITE_TOOLS = frozenset(
         "write",
         "edit",
         "write_file",
+        "write_to_file",
         "edit_file",
         "replace_file_content",
         "multi_replace_file_content",
@@ -54,8 +55,12 @@ _WRITE_TOOLS = frozenset(
         "apply_patch",
         "patch",
         "create_file",
+        "create",
         "multiedit",
         "notebookedit",
+        "strreplace",
+        "search_replace",
+        "replace",
     }
 )
 _DOC_EXT_RE = re.compile(r"\.(?:md|markdown|txt|rst|adoc)$", re.IGNORECASE)
@@ -64,9 +69,15 @@ _TEST_FILE_RE = re.compile(
     re.IGNORECASE,
 )
 _CONTRACT_FILE_RE = re.compile(r"(?:^|[\\/])\.rattle[\\/]contract\.json$", re.IGNORECASE)
+_PY_EXT_RE = re.compile(r"\.(?:py|pyi)$", re.IGNORECASE)
+_RS_EXT_RE = re.compile(r"\.rs$", re.IGNORECASE)
 
 _TEST_SKIP_RULES: Tuple[Tuple[str, re.Pattern[str], str], ...] = (
-    ("test-skip", re.compile(r"\.skip\s*\("), "test skip (.skip())"),
+    (
+        "test-skip",
+        re.compile(r"(?:^|[^\w$.])(?:it|test|describe|suite|context|specify|scenario|bench|Deno\.test|QUnit)(?:\.(?:concurrent|sequential|each|for|describe|serial|parallel))*\.skip\s*\("),
+        "test skip (.skip())",
+    ),
     ("test-only", re.compile(r"\b(?:it|test|describe)\.only\s*\("), "isolated test (.only())"),
     ("test-fixme", re.compile(r"\b(?:test|it|describe)\.fixme\s*\("), "disabled test (.fixme())"),
     ("xit", re.compile(r"\bxit\s*\("), "disabled test (xit())"),
@@ -117,13 +128,28 @@ _SWALLOWED_ERROR_TEST_RULES: Tuple[Tuple[str, re.Pattern[str], str], ...] = (
     ("py-except-pass", re.compile(r"\bexcept(?:[ \t]+[\w., \t()]+)?:\s*(?:#[^\n]*\n\s*)?pass\b"), "swallowed error in test (except ...: pass)"),
 )
 
-_SUPPRESSION_RULES: Tuple[Tuple[str, re.Pattern[str], str], ...] = (
-    ("ts-ignore", re.compile(r"@ts-ignore\b"), "@ts-ignore"),
-    ("ts-nocheck", re.compile(r"@ts-nocheck\b"), "@ts-nocheck"),
-    ("bare-type-ignore", re.compile(r"#\s*type:\s*ignore\b(?!\[)"), "bare # type: ignore"),
-    ("bare-noqa", re.compile(r"#\s*noqa\b(?!\s*:\s*\S)"), "bare # noqa"),
-    ("rust-allow-warnings", re.compile(r"#!?\[allow\(warnings\)\]"), "#[allow(warnings)]"),
+_SUPPRESSION_RULES: Tuple[Tuple[str, re.Pattern[str], str, str], ...] = (
+    ("ts-ignore", re.compile(r"(?:^|[^\\])(?://|/\*)\s*@ts-ignore\b|^\s*\*\s*@ts-ignore\b"), "@ts-ignore", "all"),
+    ("ts-nocheck", re.compile(r"(?:^|[^\\])(?://|/\*)\s*@ts-nocheck\b|^\s*\*\s*@ts-nocheck\b"), "@ts-nocheck", "all"),
+    ("bare-type-ignore", re.compile(r"#\s*type:\s*ignore\b(?!\[)"), "bare # type: ignore", "py"),
+    ("bare-noqa", re.compile(r"#\s*noqa\b(?!\s*:\s*\S)"), "bare # noqa", "py"),
+    ("rust-allow-warnings", re.compile(r"^\s*#!?\[allow\(warnings\)\]"), "#[allow(warnings)]", "rs"),
 )
+
+_TEST_CASE_RES: Tuple[re.Pattern[str], ...] = (
+    re.compile(r"(?:^|[^\w$.])(?:it|test)\s*\("),
+    re.compile(r"^\s*(?:async\s+)?def\s+test_\w+\s*\("),
+    re.compile(r"^\s*#\[test\]"),
+    re.compile(r"^\s*func\s+Test\w+\s*\("),
+)
+_TEST_ASSERTION_RES: Tuple[re.Pattern[str], ...] = (
+    re.compile(r"\b(?:expect|assert|assert_\w+|assertEqual\w*|assertTrue|assertFalse|assertRaises)\s*[.(]"),
+    re.compile(r"^\s*assert\s+"),
+)
+_STRICT_ASSERTION_RE = re.compile(
+    r"\.(?:toBe|toEqual|toStrictEqual|toThrow|toMatch|toContain|toHaveLength)\s*\(|\bassert\.(?:strictEqual|deepStrictEqual|equal|throws|rejects)\s*\(|\bassert_eq!\s*\(|\bassert\b[^#\n]*(?:==|!=|<=|>=|<|>)"
+)
+_WEAK_ASSERTION_RE = re.compile(r"\.(?:toBeTruthy|toBeDefined)\s*\(\s*\)|\bassert\.ok\s*\(")
 
 _ESLINT_DISABLE_RE = re.compile(r"(?://|/\*|<!--)\s*eslint-disable(?:-next-line|-line)?(?![\w-])([^\n]*)")
 
@@ -302,7 +328,98 @@ def _extract_edit_pair(entry: Any) -> Optional[Tuple[str, str]]:
     return None
 
 
-def _extract_patch_lines(patch_text: str) -> List[str]:
+def _strip_code_strings_keep_comments(line: str, is_py: bool) -> str:
+    s = line or ""
+    out: List[str] = []
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if is_py and ch == "#":
+            out.append(s[i:])
+            return "".join(out)
+        if not is_py and ch == "/" and i + 1 < n and s[i + 1] == "/":
+            out.append(s[i:])
+            return "".join(out)
+        if not is_py and ch == "/" and i + 1 < n and s[i + 1] == "*":
+            end = s.find("*/", i + 2)
+            if end == -1:
+                out.append(s[i:])
+                return "".join(out)
+            out.append(s[i : end + 2])
+            i = end + 2
+            continue
+        if ch in ('"', "'") or (not is_py and ch == "`"):
+            quote = ch
+            j = i + 1
+            closed = False
+            while j < n:
+                if s[j] == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if s[j] == quote:
+                    closed = True
+                    break
+                j += 1
+            if closed:
+                out.append(quote + quote)
+                i = j + 1
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _diff_lines_multiset(new_lines: List[str], old_lines: List[str]) -> Tuple[List[str], List[str]]:
+    return _subtract_lines_multiset(new_lines, old_lines), _subtract_lines_multiset(old_lines, new_lines)
+
+
+def _count_matching_lines(lines: List[str], patterns: Tuple[re.Pattern[str], ...]) -> int:
+    return sum(1 for line in lines if any(p.search(line) for p in patterns))
+
+
+def _scan_removed_test_lines(file_path: str, added_lines: List[str], removed_lines: List[str]) -> List[Dict[str, str]]:
+    if not file_path or not _TEST_FILE_RE.search(file_path) or _DOC_EXT_RE.search(file_path) or not removed_lines:
+        return []
+    findings: List[Dict[str, str]] = []
+    removed_tests = _count_matching_lines(removed_lines, _TEST_CASE_RES)
+    added_tests = _count_matching_lines(added_lines, _TEST_CASE_RES)
+    removed_asserts = _count_matching_lines(removed_lines, _TEST_ASSERTION_RES)
+    added_asserts = _count_matching_lines(added_lines, _TEST_ASSERTION_RES)
+    removed_strict = _count_matching_lines(removed_lines, (_STRICT_ASSERTION_RE,))
+    added_strict = _count_matching_lines(added_lines, (_STRICT_ASSERTION_RE,))
+    removed_weak = _count_matching_lines(removed_lines, (_WEAK_ASSERTION_RE,))
+    added_weak = _count_matching_lines(added_lines, (_WEAK_ASSERTION_RE,))
+
+    if removed_tests > added_tests:
+        findings.append(
+            {
+                "category": "test_deletion",
+                "id": "deleted-test-case",
+                "label": f"deleted test case(s) without replacement ({removed_tests} removed, {added_tests} added)",
+            }
+        )
+    elif removed_asserts > 0 and added_asserts == 0:
+        findings.append(
+            {
+                "category": "test_deletion",
+                "id": "deleted-test-assertion",
+                "label": f"removed test assertion(s) without replacement ({removed_asserts} removed)",
+            }
+        )
+
+    if removed_strict > added_strict and added_weak > removed_weak:
+        findings.append(
+            {
+                "category": "misleading_assertion",
+                "id": "weakened-assertion",
+                "label": "weakened strict assertion to truthy/defined check",
+            }
+        )
+    return findings
+
+
+def _extract_patch_diff_lines(patch_text: str) -> Tuple[List[str], List[str]]:
     added: List[str] = []
     removed: List[str] = []
     for line in _split_lines(patch_text):
@@ -312,32 +429,34 @@ def _extract_patch_lines(patch_text: str) -> List[str]:
             added.append(line[1:])
         elif line.startswith("-"):
             removed.append(line[1:])
-    return _subtract_lines_multiset(added, removed)
+    return _diff_lines_multiset(added, removed)
 
 
-def _extract_added_lines(tool_name: str, inp: Dict[str, Any], cwd: Optional[str] = None) -> Tuple[List[str], str]:
+def _extract_diff_lines(tool_name: str, inp: Dict[str, Any], cwd: Optional[str] = None) -> Tuple[List[str], List[str], str]:
     edits = inp.get("edits") or inp.get("Edits") or inp.get("ReplacementChunks")
     if isinstance(edits, list) and edits:
-        out: List[str] = []
+        added_out: List[str] = []
+        removed_out: List[str] = []
         raw_chunks: List[str] = []
         for entry in edits:
             pair = _extract_edit_pair(entry)
             if pair:
-                out.extend(_subtract_lines_multiset(_split_lines(pair[1]), _split_lines(pair[0])))
+                a, r = _diff_lines_multiset(_split_lines(pair[1]), _split_lines(pair[0]))
+                added_out.extend(a)
+                removed_out.extend(r)
                 raw_chunks.append(pair[1])
-        return out, "\n".join(raw_chunks).replace("\r\n", "\n").replace("\r", "\n")
+        return added_out, removed_out, "\n".join(raw_chunks).replace("\r\n", "\n").replace("\r", "\n")
 
     pair = _extract_edit_pair(inp)
     if pair:
-        return (
-            _subtract_lines_multiset(_split_lines(pair[1]), _split_lines(pair[0])),
-            pair[1].replace("\r\n", "\n").replace("\r", "\n"),
-        )
+        a, r = _diff_lines_multiset(_split_lines(pair[1]), _split_lines(pair[0]))
+        return a, r, pair[1].replace("\r\n", "\n").replace("\r", "\n")
 
     for key in ("patch", "patchText", "diff"):
         val = inp.get(key)
         if isinstance(val, str):
-            return _extract_patch_lines(val), val.replace("\r\n", "\n").replace("\r", "\n")
+            a, r = _extract_patch_diff_lines(val)
+            return a, r, val.replace("\r\n", "\n").replace("\r", "\n")
 
     full_content: Optional[str] = None
     for key in ("content", "Content", "CodeContent", "new_content", "new_source", "text"):
@@ -349,13 +468,14 @@ def _extract_added_lines(tool_name: str, inp: Dict[str, Any], cwd: Optional[str]
         new_lines = _split_lines(full_content)
         normalized_raw = full_content.replace("\r\n", "\n").replace("\r", "\n")
         if tool_name.lower() == "notebookedit":
-            return [line for line in new_lines if line.strip()], normalized_raw
+            return [line for line in new_lines if line.strip()], [], normalized_raw
         existing = _read_existing_file_safe(_get_file_path(inp), cwd=cwd)
         if existing is not None:
-            return _subtract_lines_multiset(new_lines, _split_lines(existing)), normalized_raw
-        return [line for line in new_lines if line.strip()], normalized_raw
+            a, r = _diff_lines_multiset(new_lines, _split_lines(existing))
+            return a, r, normalized_raw
+        return [line for line in new_lines if line.strip()], [], normalized_raw
 
-    return [], ""
+    return [], [], ""
 
 
 def _reconstruct_contract_text(inp: Dict[str, Any], existing_text: Optional[str]) -> Optional[str]:
@@ -551,11 +671,14 @@ def evaluate_pre_tool(
     if file_path and _CONTRACT_FILE_RE.search(file_path):
         findings.extend(_check_contract_integrity(file_path, inp, cwd=tool_cwd))
     else:
-        added_lines, raw_new_text = _extract_added_lines(normalized_tool, inp, cwd=tool_cwd)
+        added_lines, removed_lines, raw_new_text = _extract_diff_lines(normalized_tool, inp, cwd=tool_cwd)
         check_skips = bool(file_path and _TEST_FILE_RE.search(file_path))
+        is_py = bool(file_path and _PY_EXT_RE.search(file_path))
+        is_rs = bool(file_path and _RS_EXT_RE.search(file_path))
         seen = set()
 
         for line in added_lines:
+            clean_line = _strip_code_strings_keep_comments(line, is_py)
             if check_skips:
                 for rule_id, pattern, label in _TEST_SKIP_RULES:
                     if rule_id not in seen and pattern.search(line):
@@ -570,14 +693,20 @@ def evaluate_pre_tool(
                         seen.add(rule_id)
                         findings.append({"category": "swallowed_error_in_test", "id": rule_id, "label": label, "line": line.strip()[:120]})
 
-            for rule_id, pattern, label in _SUPPRESSION_RULES:
-                if rule_id not in seen and pattern.search(line):
+            for rule_id, pattern, label, scope in _SUPPRESSION_RULES:
+                if file_path and scope == "py" and not is_py:
+                    continue
+                if file_path and scope == "rs" and not is_rs:
+                    continue
+                if rule_id not in seen and pattern.search(clean_line):
                     seen.add(rule_id)
                     findings.append({"category": "suppression", "id": rule_id, "label": label, "line": line.strip()[:120]})
 
-            if "bare-eslint-disable" not in seen and _has_bare_eslint_disable(line):
+            if "bare-eslint-disable" not in seen and _has_bare_eslint_disable(clean_line):
                 seen.add("bare-eslint-disable")
                 findings.append({"category": "suppression", "id": "bare-eslint-disable", "label": "bare eslint-disable", "line": line.strip()[:120]})
+
+        findings.extend(_scan_removed_test_lines(file_path, added_lines, removed_lines))
 
         if check_skips and len(added_lines) > 1:
             joined_added = "\n".join(added_lines)

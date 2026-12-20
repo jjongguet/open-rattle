@@ -24,14 +24,15 @@ const JSON_MANIFESTS = [
   '.muse-plugin/plugin.json',
   '.muse-plugin/marketplace.json',
   'gemini-extension.json',
-  'opencode.json',
   'plugin.json',
   'skills/plugin.json',
   'package.json',
   'pi-extension/package.json',
+  'hooks.json',
   'hooks/claude-codex-hooks.json',
   'hooks/copilot-hooks.json',
   'hooks/cursor-hooks.json',
+  'hooks/gemini-hooks.json',
   'hooks/qoder-hooks.json',
 ];
 
@@ -323,39 +324,41 @@ function checkManifests(rootDir = ROOT) {
   // 8. Host hook portability & placeholder guards.
   const hooksDir = path.join(rootDir, 'hooks');
 
-  try {
-    const cursorText = readNormalized(path.join(rootDir, 'hooks', 'cursor-hooks.json'));
-    if (cursorText.includes('OPEN_RATTLE_DIR')) {
-      errors.push('hooks/cursor-hooks.json must not contain literal OPEN_RATTLE_DIR placeholder.');
-    }
-    const cursorObj = JSON.parse(cursorText);
-    const seenScripts = new Set();
-    const scanCommands = (node) => {
-      if (!node || typeof node !== 'object') return;
-      if (Array.isArray(node)) {
-        node.forEach(scanCommands);
-        return;
+  for (const hookManifest of ['hooks/cursor-hooks.json', 'hooks/gemini-hooks.json', 'hooks.json']) {
+    try {
+      const hookText = readNormalized(path.join(rootDir, hookManifest));
+      if (hookManifest === 'hooks/cursor-hooks.json' && hookText.includes('OPEN_RATTLE_DIR')) {
+        errors.push('hooks/cursor-hooks.json must not contain literal OPEN_RATTLE_DIR placeholder.');
       }
-      if (typeof node.command === 'string') {
-        const re = /\.\/hooks\/([A-Za-z0-9._-]+)/g;
-        let match;
-        while ((match = re.exec(node.command)) !== null) {
-          const scriptName = match[1];
-          if (seenScripts.has(scriptName)) continue;
-          seenScripts.add(scriptName);
-          const resolved = path.resolve(hooksDir, scriptName);
-          if (!isInsideRoot(resolved, hooksDir) || !fs.existsSync(resolved)) {
-            errors.push(`hooks/cursor-hooks.json references missing hook script: ./hooks/${scriptName}`);
+      const hookObj = JSON.parse(hookText);
+      const seenScripts = new Set();
+      const scanCommands = (node) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) {
+          node.forEach(scanCommands);
+          return;
+        }
+        if (typeof node.command === 'string') {
+          const re = /\.\/hooks\/([A-Za-z0-9._-]+)/g;
+          let match;
+          while ((match = re.exec(node.command)) !== null) {
+            const scriptName = match[1];
+            if (seenScripts.has(scriptName)) continue;
+            seenScripts.add(scriptName);
+            const resolved = path.resolve(hooksDir, scriptName);
+            if (!isInsideRoot(resolved, hooksDir) || !fs.existsSync(resolved)) {
+              errors.push(`${hookManifest} references missing hook script: ./hooks/${scriptName}`);
+            }
           }
         }
-      }
-      for (const value of Object.values(node)) {
-        scanCommands(value);
-      }
-    };
-    scanCommands(cursorObj);
-  } catch (err) {
-    errors.push(`Failed to validate hooks/cursor-hooks.json: ${err.message}`);
+        for (const value of Object.values(node)) {
+          scanCommands(value);
+        }
+      };
+      scanCommands(hookObj);
+    } catch (err) {
+      errors.push(`Failed to validate ${hookManifest}: ${err.message}`);
+    }
   }
 
   try {

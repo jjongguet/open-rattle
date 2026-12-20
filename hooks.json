@@ -1,0 +1,30 @@
+{
+  "open-rattle": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./hooks/rattle-activate.js --host antigravity",
+        "timeout": 15
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|apply_patch|patch_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/rattle-contract-guard.js --host antigravity",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/rattle-ensures.js --host antigravity",
+        "timeout": 25
+      }
+    ]
+  }
+}

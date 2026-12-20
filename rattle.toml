@@ -1,0 +1,17 @@
+mode = "full" # lite | full | strict | off
+
+[circuit_breaker]
+max_consecutive_blocks = 3
+total_ensures_budget_secs = 30
+
+[[ensures]]
+name = "repo-checks"
+cmd = "npm run check"
+expect_exit = 0
+timeout_secs = 20
+
+[[ensures]]
+name = "tests"
+cmd = "npm test"
+expect_exit = 0
+timeout_secs = 20

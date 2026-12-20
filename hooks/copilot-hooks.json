@@ -16,6 +16,14 @@
         "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e 'if(process.env.PLUGIN_ROOT)require(require(`path`).join(process.env.PLUGIN_ROOT.split(String.fromCharCode(92)).join(`/`),`hooks/rattle-mode-tracker.js`))' }",
         "timeoutSec": 15
       }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.PLUGIN_ROOT)/*'*/\" hooks/rattle-contract-guard.js --host copilot || exit 0",
+        "powershell": "if (Get-Command node -ErrorAction SilentlyContinue) { node -e 'process.argv.push(`--host`,`copilot`);if(process.env.PLUGIN_ROOT)require(require(`path`).join(process.env.PLUGIN_ROOT.split(String.fromCharCode(92)).join(`/`),`hooks/rattle-contract-guard.js`))' }",
+        "timeoutSec": 8
+      }
     ]
   }
 }

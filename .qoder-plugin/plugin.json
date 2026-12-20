@@ -10,6 +10,6 @@
   "repository": "https://github.com/jjongguet/open-rattle",
   "license": "Apache-2.0",
   "skills": "./skills/",
-  "rules": "./.qoder/rules/",
+  "rules": "./adapters/rules/qoder/",
   "hooks": "./hooks/qoder-hooks.json"
 }

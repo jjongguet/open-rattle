@@ -6,7 +6,7 @@ Thank you for contributing to **open-rattle**.
 
 Edit only the canonical source files — **never hand-edit generated copies**:
 
-- **`AGENTS.md`** — canonical instructions and anti-cheating invariants (generates all 7 rule copies under `.cursor/`, `.windsurf/`, `.clinerules/`, `.agents/`, `.qoder/`, `.github/`, and `.kiro/`).
+- **`AGENTS.md`** — canonical instructions and anti-cheating invariants (generates all 8 rule copies under `adapters/rules/`, `.github/copilot-instructions.md`, and `rules/AGENTS.md`).
 - **`skills/*/SKILL.md`** — canonical skill definitions (generates `.openclaw/skills/*/SKILL.md`).
 - **`plugin.yaml`** — canonical Hermes/plugin manifest (mirrored verbatim to `.hermes-plugin/plugin.yaml`).
 

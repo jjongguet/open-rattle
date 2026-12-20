@@ -7,13 +7,14 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 
 const RULE_COPIES = [
-  { rel: '.cursor/rules/open-rattle.mdc', frontmatter: true },
-  { rel: '.windsurf/rules/open-rattle.md', frontmatter: false },
-  { rel: '.clinerules/open-rattle.md', frontmatter: false },
-  { rel: '.agents/rules/open-rattle.md', frontmatter: false },
-  { rel: '.qoder/rules/open-rattle.md', frontmatter: false },
+  { rel: 'adapters/rules/cursor/open-rattle.mdc', frontmatter: true },
+  { rel: 'adapters/rules/windsurf/open-rattle.md', frontmatter: false },
+  { rel: 'adapters/rules/cline/open-rattle.md', frontmatter: false },
+  { rel: 'adapters/rules/antigravity/open-rattle.md', frontmatter: false },
+  { rel: 'adapters/rules/qoder/open-rattle.md', frontmatter: false },
+  { rel: 'adapters/rules/kiro/open-rattle.md', frontmatter: true },
   { rel: '.github/copilot-instructions.md', frontmatter: false },
-  { rel: '.kiro/steering/open-rattle.md', frontmatter: true },
+  { rel: 'rules/AGENTS.md', frontmatter: false },
 ];
 
 const INVARIANTS = [

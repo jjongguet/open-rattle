@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { getConfigPath, getStateDir } = require('../hooks/rattle-config');
 const cursorHooks = require('./cursor-hooks');
+const geminiHooks = require('./gemini-hooks');
 
 const OPENCODE_SHIM_MARKER = '// Installed by open-rattle';
 
@@ -26,6 +27,7 @@ function getTargets() {
   const qoderDir = envDir('QODER_CONFIG_DIR', path.join(home, '.qoder'));
   const codebuddyDir = envDir('CODEBUDDY_CONFIG_DIR', path.join(home, '.codebuddy'));
   const xdgConfigHome = envDir('XDG_CONFIG_HOME', path.join(home, '.config'));
+  const geminiDir = envDir('GEMINI_CLI_HOME', path.join(home, '.gemini'));
 
   return [
     path.join(claudeDir, '.open-rattle-active'),
@@ -35,6 +37,7 @@ function getTargets() {
     path.join(qoderDir, '.open-rattle-active'),
     path.join(codebuddyDir, '.open-rattle-active'),
     path.join(codebuddyDir, 'open-rattle-modes'),
+    path.join(geminiDir, '.open-rattle-active'),
     path.join(xdgConfigHome, 'opencode', '.open-rattle-active'),
     getConfigPath(),
     path.join(getStateDir(), 'stop-state'),
@@ -94,6 +97,39 @@ function uninstall() {
     if (err instanceof SyntaxError) {
       console.warn(`Warning: could not parse Cursor hooks file, leaving untouched: ${err.message}`);
     } else {
+      throw err;
+    }
+  }
+
+  try {
+    const res = geminiHooks.uninstall('user');
+    if (res.removed) {
+      removed.push(res.path);
+      console.log(`Removed: ${res.path}`);
+    } else if (res.changed) {
+      console.log(`Updated: ${res.path}`);
+    }
+  } catch (err) {
+    if (err instanceof SyntaxError) {
+      console.warn(`Warning: could not parse Gemini settings file, leaving untouched: ${err.message}`);
+    } else {
+      throw err;
+    }
+  }
+
+  const binLink = path.join(envDir('OPEN_RATTLE_BIN_DIR', path.join(os.homedir(), '.local', 'bin')), 'open-rattle');
+  try {
+    const stat = fs.lstatSync(binLink);
+    if (stat.isSymbolicLink()) {
+      const target = fs.readlinkSync(binLink);
+      if (target.includes('open-rattle')) {
+        fs.unlinkSync(binLink);
+        removed.push(binLink);
+        console.log(`Removed: ${binLink}`);
+      }
+    }
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') {
       throw err;
     }
   }

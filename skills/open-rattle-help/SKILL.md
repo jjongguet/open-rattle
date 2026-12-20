@@ -41,7 +41,7 @@ Switch: `/open-rattle <lite|full|strict|off>` · Persist default: `/open-rattle 
 
 ## CLI Commands
 
-Run via `npx --yes --allow-git=all github:jjongguet/open-rattle <cmd>` (or `node bin/open-rattle.js <cmd>` from a clone; `npx @jjongguet/open-rattle <cmd>` once published to npm):
+Run via `open-rattle <cmd>` (after installing with `install.sh` / `install.ps1`) or `node cli/open-rattle.js <cmd>` from a clone:
 
 | Command | Purpose |
 | --- | --- |

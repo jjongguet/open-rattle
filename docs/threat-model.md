@@ -13,7 +13,8 @@ Only these core files are required to evaluate configuration, host framing, PreT
 | [`hooks/rattle-contract-guard.js`](../hooks/rattle-contract-guard.js) | PreToolUse anti-cheating guard (skips, vacuous assertions, swallowed errors, bare suppressions, contract tampering). |
 | [`hooks/rattle-ensures.js`](../hooks/rattle-ensures.js) | Stop-gate runner for `rattle.toml` `[[ensures]]` and `.rattle/contract.json` checks, budget and circuit-breaker enforcement. |
 | [`scripts/cursor-hooks.js`](../scripts/cursor-hooks.js) | Cursor hook installer/uninstaller that writes hook entries with resolved paths and atomic temp-rename updates. |
-| [`bin/open-rattle.js`](../bin/open-rattle.js) | Zero-dependency Node.js CLI dispatcher (`audit`, `detect`, `install`, `contract init`, `doctor`, `selftest`, etc.). |
+| [`scripts/gemini-hooks.js`](../scripts/gemini-hooks.js) | Gemini CLI hook installer/uninstaller that merges hooks safely into `settings.json` with atomic temp-rename updates. |
+| [`cli/open-rattle.js`](../cli/open-rattle.js) | Zero-dependency Node.js CLI dispatcher (`audit`, `detect`, `install`, `contract init`, `doctor`, `selftest`, etc.). |
 
 Supporting hook shims (`hooks/rattle-activate.js`, `hooks/rattle-mode-tracker.js`, `hooks/rattle-subagent.js`, `hooks/rattle-instructions.js`) sit immediately adjacent to the TCB and reuse `rattle-config.js` / `rattle-runtime.js`.
 

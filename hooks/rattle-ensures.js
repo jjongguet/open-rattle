@@ -5,7 +5,15 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { normalizeMode, getDefaultMode, getStateDir } = require('./rattle-config');
-const { isCursor, readMode, writeOut, readStdinWithFallback } = require('./rattle-runtime');
+const {
+  isCursor,
+  isAntigravity,
+  isGemini,
+  isAntigravityPayload,
+  readMode,
+  writeOut,
+  readStdinWithFallback,
+} = require('./rattle-runtime');
 const { findActiveContractFiles } = require('./rattle-instructions');
 
 const DEFAULT_MAX_BLOCKS = 3;
@@ -420,16 +428,21 @@ function evaluateStop(payload, opts = {}) {
     return { shouldBlock: false, gate: 'mode_off', reason: '' };
   }
 
-  if (
-    typeof data.termination_reason === 'string' &&
-    data.termination_reason &&
-    data.termination_reason !== 'NO_TOOL_CALL'
-  ) {
+  const terminationReason =
+    typeof data.termination_reason === 'string' && data.termination_reason
+      ? data.termination_reason
+      : typeof data.terminationReason === 'string' && data.terminationReason
+        ? data.terminationReason
+        : '';
+
+  if (terminationReason && terminationReason !== 'NO_TOOL_CALL') {
     return { shouldBlock: false, gate: 'allow_termination_reason', reason: '' };
   }
 
+  const fullyIdle =
+    data.fully_idle !== undefined ? data.fully_idle : data.fullyIdle;
   if (
-    data.fully_idle === false ||
+    fullyIdle === false ||
     (Array.isArray(data.background_tasks) && data.background_tasks.length > 0)
   ) {
     return { shouldBlock: false, gate: 'allow_background_tasks', reason: '' };
@@ -442,13 +455,27 @@ function evaluateStop(payload, opts = {}) {
   }
 
   const stateDir = opts.stateDir || getStateDir();
-  const sessionId = sanitizeSessionId(data.session_id || data.conversation_id || 'default');
+  const sessionId = sanitizeSessionId(
+    data.session_id || data.conversation_id || data.conversationId || 'default'
+  );
   const cbPath = path.join(stateDir, 'stop-state', `${sessionId}.json`);
   const state = readStopState(cbPath);
 
-  const userInput = typeof data.last_user_input === 'string' ? data.last_user_input : '';
-  const executionNum = typeof data.execution_num === 'number' ? data.execution_num : null;
-  const continuationActive = Boolean(data.continuation_active || data.stop_hook_active);
+  const userInput =
+    typeof data.last_user_input === 'string'
+      ? data.last_user_input
+      : typeof data.lastUserInput === 'string'
+        ? data.lastUserInput
+        : '';
+  const executionNum =
+    typeof data.execution_num === 'number'
+      ? data.execution_num
+      : typeof data.executionNum === 'number'
+        ? data.executionNum
+        : null;
+  const continuationActive = Boolean(
+    data.continuation_active || data.stop_hook_active || data.continuationActive
+  );
   const assistantMsg =
     typeof data.last_assistant_message === 'string'
       ? data.last_assistant_message
@@ -609,6 +636,10 @@ if (isMainEntry(module)) {
 
     if (isCursor) {
       writeOut(JSON.stringify({ followup_message: result.reason }));
+    } else if (isAntigravity || isAntigravityPayload(payload)) {
+      writeOut(JSON.stringify({ decision: 'continue', reason: result.reason }));
+    } else if (isGemini) {
+      writeOut(JSON.stringify({ decision: 'deny', reason: result.reason }));
     } else {
       writeOut(JSON.stringify({ decision: 'block', reason: result.reason }));
     }

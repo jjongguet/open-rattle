@@ -1,0 +1,38 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/rattle-activate.js --host gemini",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/rattle-contract-guard.js --host gemini",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/rattle-ensures.js --host gemini",
+            "timeout": 25
+          }
+        ]
+      }
+    ]
+  }
+}
