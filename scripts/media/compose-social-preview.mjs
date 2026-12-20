@@ -428,7 +428,7 @@ function buildHtml(emblemDataUrl) {
           <span>Cursor</span><span class="sep">&middot;</span>
           <span>Antigravity</span><span class="sep">&middot;</span>
           <span>Gemini CLI</span><span class="sep">&middot;</span>
-          <span class="plus">25+ agents</span>
+          <span class="plus">Contract-first hooks</span>
         </div>
       </div>
 

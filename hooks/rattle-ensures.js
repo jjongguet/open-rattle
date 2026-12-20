@@ -15,6 +15,7 @@ const {
   readStdinWithFallback,
 } = require('./rattle-runtime');
 const { findActiveContractFiles } = require('./rattle-instructions');
+const { evaluateTestRunnerTruth, loadBaseline, checkImmutablePaths } = require('./rattle-test-truth');
 
 const DEFAULT_MAX_BLOCKS = 3;
 const DEFAULT_BUDGET_SECS = 20;
@@ -54,10 +55,53 @@ function stripTomlComment(line) {
   return line;
 }
 
+function parseTomlStringArray(inner) {
+  const items = [];
+  let i = 0;
+  while (i < inner.length) {
+    while (i < inner.length && /[\s,]/.test(inner[i])) i += 1;
+    if (i >= inner.length) break;
+    const ch = inner[i];
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      let j = i + 1;
+      let buf = '';
+      let escaped = false;
+      while (j < inner.length) {
+        const c = inner[j];
+        if (quote === '"' && escaped) {
+          if (c === 'n') buf += '\n';
+          else if (c === 't') buf += '\t';
+          else if (c === 'r') buf += '\r';
+          else buf += c;
+          escaped = false;
+        } else if (quote === '"' && c === '\\') {
+          escaped = true;
+        } else if (c === quote) {
+          break;
+        } else {
+          buf += c;
+        }
+        j += 1;
+      }
+      if (j < inner.length && inner[j] === quote) {
+        items.push(buf);
+        i = j + 1;
+        continue;
+      }
+    }
+    break;
+  }
+  return items;
+}
+
 function parseTomlValue(raw) {
   const val = raw.trim();
   if (!val) return '';
 
+  if (val.startsWith('[') && val.endsWith(']') && val.length >= 2) {
+    return parseTomlStringArray(val.slice(1, -1));
+  }
   if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
     const inner = val.slice(1, -1);
     return inner.replace(/\\(["\\ntr])/g, (_, ch) => {
@@ -80,6 +124,8 @@ function parseTomlValue(raw) {
 function parseSimpleRattleToml(text) {
   const result = {
     mode: null,
+    immutable_tests: false,
+    immutable_paths: [],
     circuit_breaker: {
       max_consecutive_blocks: DEFAULT_MAX_BLOCKS,
       total_ensures_budget_secs: DEFAULT_BUDGET_SECS,
@@ -122,6 +168,14 @@ function parseSimpleRattleToml(text) {
 
     if (section === 'root' && key === 'mode') {
       result.mode = typeof value === 'string' ? normalizeMode(value) : null;
+    } else if (section === 'root' && key === 'immutable_tests') {
+      if (typeof value === 'boolean') {
+        result.immutable_tests = value;
+      }
+    } else if (section === 'root' && key === 'immutable_paths') {
+      if (Array.isArray(value)) {
+        result.immutable_paths = value.filter((item) => typeof item === 'string' && item.trim());
+      }
     } else if (section === 'circuit_breaker') {
       if (key === 'max_consecutive_blocks' || key === 'total_ensures_budget_secs') {
         if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
@@ -138,6 +192,8 @@ function parseSimpleRattleToml(text) {
         key === 'expect_stdout_eq' ||
         key === 'timeout_secs'
       ) {
+        currentEnsure[key] = value;
+      } else if (key === 'allow_skipped' && typeof value === 'boolean') {
         currentEnsure[key] = value;
       }
     }
@@ -205,9 +261,39 @@ function trimStderrSnippet(stderr) {
   return trimmed.length > MAX_STDERR_SNIPPET ? `${trimmed.slice(0, MAX_STDERR_SNIPPET)}...` : trimmed;
 }
 
-function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET_SECS) {
+function getImmutableConfig(tomlCfg, contract) {
+  const immutable_tests = Boolean(
+    (tomlCfg && tomlCfg.immutable_tests === true) || (contract && contract.immutable_tests === true)
+  );
+  const paths = [];
+  const seen = new Set();
+  for (const src of [tomlCfg, contract]) {
+    if (src && Array.isArray(src.immutable_paths)) {
+      for (const p of src.immutable_paths) {
+        if (typeof p === 'string' && p.trim() && !seen.has(p.trim())) {
+          seen.add(p.trim());
+          paths.push(p.trim());
+        }
+      }
+    }
+  }
+  return { immutable_tests, immutable_paths: paths };
+}
+
+function getUnmetChecks(contract) {
+  if (!contract || !contract.checks || typeof contract.checks !== 'object' || Array.isArray(contract.checks)) {
+    return [];
+  }
+  return Object.entries(contract.checks)
+    .filter(([, value]) => value !== true)
+    .map(([key]) => key);
+}
+
+function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET_SECS, opts = {}) {
   const startMs = Date.now();
   const totalBudgetMs = Math.max(1000, (Number(budgetSecs) > 0 ? Number(budgetSecs) : DEFAULT_BUDGET_SECS) * 1000);
+  const baselineRoot = (opts && opts.root) || cwd;
+  const baseline = opts && opts.baseline !== undefined ? opts.baseline : loadBaseline(baselineRoot);
   const results = [];
   let passed = 0;
   let failed = 0;
@@ -254,7 +340,8 @@ function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET
     const duration_ms = Math.max(0, Date.now() - ruleStartMs);
 
     const stdout = typeof proc.stdout === 'string' ? proc.stdout : '';
-    const stderrSnippet = trimStderrSnippet(proc.stderr);
+    const stderr = typeof proc.stderr === 'string' ? proc.stderr : '';
+    const stderrSnippet = trimStderrSnippet(stderr);
     const errors = [];
 
     if (proc.error) {
@@ -279,6 +366,13 @@ function runEnsuresRules(rules, cwd = process.cwd(), budgetSecs = DEFAULT_BUDGET
       const expectedEq = rule.expect_stdout_eq.replace(/[\r\n]+$/, '');
       if (actualEq !== expectedEq) {
         errors.push(`stdout "${actualEq.slice(0, 120)}" != expected "${expectedEq.slice(0, 120)}"`);
+      }
+    }
+
+    if (!proc.error && proc.status === expectExit && expectExit === 0) {
+      const truth = evaluateTestRunnerTruth({ ...rule, name, cmd }, stdout, stderr, baseline);
+      if (!truth.ok) {
+        errors.push(...truth.errors);
       }
     }
 
@@ -313,15 +407,14 @@ function runContractCheck(cwd = process.cwd()) {
   const contractInfo = loadContract(cwd);
   const hasContract = Boolean(tomlInfo || contractInfo);
 
+  const tomlCfg = tomlInfo ? tomlInfo.config : null;
   const contract = contractInfo ? contractInfo.contract : null;
   const status = contract && typeof contract.status === 'string' ? contract.status.trim().toLowerCase() : '';
   const isExempt = status === 'blocked' || status === 'deferred';
 
   const unmetChecks =
-    status === 'open' && contract && contract.checks && typeof contract.checks === 'object'
-      ? Object.entries(contract.checks)
-          .filter(([, v]) => v !== true)
-          .map(([k]) => k)
+    !isExempt && (status === 'open' || status === 'done' || status === 'closed')
+      ? getUnmetChecks(contract)
       : [];
 
   const openGoals =
@@ -329,19 +422,26 @@ function runContractCheck(cwd = process.cwd()) {
       ? extractOpenGoals(contract)
       : [];
 
-  const rules = combineEnsures(tomlInfo ? tomlInfo.config : null, contract);
+  const rules = combineEnsures(tomlCfg, contract);
   const execRoot = (contractInfo && contractInfo.root) || (tomlInfo && tomlInfo.root) || cwd;
   const budgetSecs =
-    (tomlInfo && tomlInfo.config && tomlInfo.config.circuit_breaker.total_ensures_budget_secs) ||
+    (tomlCfg && tomlCfg.circuit_breaker.total_ensures_budget_secs) ||
     DEFAULT_BUDGET_SECS;
+
+  const immutableRes = !isExempt
+    ? checkImmutablePaths(execRoot, getImmutableConfig(tomlCfg, contract))
+    : { ok: true, violations: [] };
 
   const run =
     !isExempt && rules.length > 0
-      ? runEnsuresRules(rules, execRoot, budgetSecs)
+      ? runEnsuresRules(rules, execRoot, budgetSecs, { root: execRoot })
       : { ok: true, passed: 0, failed: 0, results: [], elapsedMs: 0 };
 
+  const hasDoneFalseChecks = (status === 'done' || status === 'closed') && unmetChecks.length > 0;
   const hasDoneOpenGoals = (status === 'done' || status === 'closed') && openGoals.length > 0;
-  const ok = isExempt ? true : run.ok && status !== 'open' && !hasDoneOpenGoals;
+  const ok = isExempt
+    ? true
+    : run.ok && immutableRes.ok && status !== 'open' && !hasDoneFalseChecks && !hasDoneOpenGoals;
 
   return {
     hasContract,
@@ -351,6 +451,7 @@ function runContractCheck(cwd = process.cwd()) {
     contract_status: status || null,
     unmet_checks: unmetChecks,
     open_goals: openGoals,
+    immutable_violations: immutableRes.violations,
     passed: run.passed,
     failed: run.failed,
     elapsed_ms: run.elapsedMs,
@@ -505,19 +606,23 @@ function evaluateStop(payload, opts = {}) {
   let candidateReason = '';
   let runResults = null;
 
+  const tomlCfg = tomlInfo ? tomlInfo.config : null;
+  const execRoot = (contractInfo && contractInfo.root) || (tomlInfo && tomlInfo.root) || cwd;
+  const doneFalseChecks =
+    status === 'done' || status === 'closed' ? getUnmetChecks(contract) : [];
   const openGoals =
     status === 'done' || status === 'closed' ? extractOpenGoals(contract) : [];
 
   if (status === 'open') {
-    const checks = contract && contract.checks && typeof contract.checks === 'object' ? contract.checks : {};
-    const unmet = Object.entries(checks)
-      .filter(([, value]) => value !== true)
-      .map(([key]) => key);
+    const unmet = getUnmetChecks(contract);
     candidateGate = 'block_contract_open';
     candidateReason =
       unmet.length > 0
         ? `open-rattle: .rattle/contract.json is still "open" with unmet checks: ${unmet.join(', ')}. Close open goals with real checks (or mark "blocked"/"deferred" if escalated).`
         : 'open-rattle: .rattle/contract.json status is still "open". Verify all ensures and update status to "done" (or "blocked"/"deferred").';
+  } else if (doneFalseChecks.length > 0) {
+    candidateGate = 'block_done_false_checks';
+    candidateReason = `open-rattle: .rattle/contract.json status is "${status}" with unmet checks: ${doneFalseChecks.join(', ')}. Verify every check before marking "${status}" (or mark "blocked"/"deferred" if escalated).`;
   } else if (openGoals.length > 0) {
     const MAX_SHOWN = 10;
     const shown = openGoals.slice(0, MAX_SHOWN).join('; ');
@@ -525,39 +630,49 @@ function evaluateStop(payload, opts = {}) {
     candidateGate = 'block_open_goals';
     candidateReason = `open-rattle: .rattle/contract.json status is "${status}" but ${openGoals.length} open_goals remain: ${shown}${extra}. Close open goals with real checks (or mark "blocked"/"deferred" if escalated).`;
   } else {
-    const rules = combineEnsures(tomlInfo ? tomlInfo.config : null, contract);
-    if (rules.length === 0) {
-      state.consecutive_blocks = 0;
-      state.last_msg_hash = '';
-      state.last_user_input = userInput || state.last_user_input;
-      state.last_execution_num = executionNum;
-      state.last_continuation_active = continuationActive;
-      writeStopStateAtomic(cbPath, state);
-      return { shouldBlock: false, gate: 'allow_no_ensures', reason: '' };
+    const immutableRes = checkImmutablePaths(execRoot, getImmutableConfig(tomlCfg, contract));
+    if (!immutableRes.ok) {
+      const shown = immutableRes.violations.slice(0, 10).map((v) => v.reason).join('; ');
+      const extra =
+        immutableRes.violations.length > 10
+          ? ` (+${immutableRes.violations.length - 10} more)`
+          : '';
+      candidateGate = 'block_immutable_tests';
+      candidateReason = `open-rattle: immutable test/path violation detected (${immutableRes.violations.length}): ${shown}${extra}. Revert edits to protected files instead of altering them.`;
+    } else {
+      const rules = combineEnsures(tomlCfg, contract);
+      if (rules.length === 0) {
+        state.consecutive_blocks = 0;
+        state.last_msg_hash = '';
+        state.last_user_input = userInput || state.last_user_input;
+        state.last_execution_num = executionNum;
+        state.last_continuation_active = continuationActive;
+        writeStopStateAtomic(cbPath, state);
+        return { shouldBlock: false, gate: 'allow_no_ensures', reason: '' };
+      }
+
+      const budgetSecs =
+        (tomlCfg && tomlCfg.circuit_breaker.total_ensures_budget_secs) ||
+        DEFAULT_BUDGET_SECS;
+      const run = runEnsuresRules(rules, execRoot, budgetSecs, { root: execRoot });
+      runResults = run.results;
+
+      if (run.ok) {
+        state.consecutive_blocks = 0;
+        state.last_msg_hash = '';
+        state.last_user_input = userInput || state.last_user_input;
+        state.last_execution_num = executionNum;
+        state.last_continuation_active = continuationActive;
+        writeStopStateAtomic(cbPath, state);
+        return { shouldBlock: false, gate: 'allow_ensures_passed', reason: '', results: run.results };
+      }
+
+      const failures = run.results
+        .filter((r) => !r.ok)
+        .map((r) => `- ${r.name} (\`${r.cmd}\`): ${r.error}`);
+      candidateGate = 'block_ensures_failed';
+      candidateReason = `open-rattle ensures check failed (${run.failed}/${run.results.length}):\n${failures.join('\n')}`;
     }
-
-    const execRoot = (contractInfo && contractInfo.root) || (tomlInfo && tomlInfo.root) || cwd;
-    const budgetSecs =
-      (tomlInfo && tomlInfo.config && tomlInfo.config.circuit_breaker.total_ensures_budget_secs) ||
-      DEFAULT_BUDGET_SECS;
-    const run = runEnsuresRules(rules, execRoot, budgetSecs);
-    runResults = run.results;
-
-    if (run.ok) {
-      state.consecutive_blocks = 0;
-      state.last_msg_hash = '';
-      state.last_user_input = userInput || state.last_user_input;
-      state.last_execution_num = executionNum;
-      state.last_continuation_active = continuationActive;
-      writeStopStateAtomic(cbPath, state);
-      return { shouldBlock: false, gate: 'allow_ensures_passed', reason: '', results: run.results };
-    }
-
-    const failures = run.results
-      .filter((r) => !r.ok)
-      .map((r) => `- ${r.name} (\`${r.cmd}\`): ${r.error}`);
-    candidateGate = 'block_ensures_failed';
-    candidateReason = `open-rattle ensures check failed (${run.failed}/${run.results.length}):\n${failures.join('\n')}`;
   }
 
   const maxBlocks =
@@ -651,6 +766,7 @@ module.exports = {
   loadRattleToml,
   loadContract,
   combineEnsures,
+  getImmutableConfig,
   runEnsuresRules,
   runContractCheck,
   evaluateStop,

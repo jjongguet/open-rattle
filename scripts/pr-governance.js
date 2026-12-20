@@ -6,6 +6,7 @@ const { buildEventEmbed, buildWebhookPayload, sendWebhook } = require('./discord
 
 const STATUS_CONTEXT = 'owner-approval-gate';
 const MAX_REVIEW_PAGES = 20;
+const MAX_PR_PAGES = 10;
 
 function evaluatePrGovernance({ owner, repo, prAuthor, headRepoFullName, headSha, reviews }) {
   const ownerRaw = String(owner || '').trim();
@@ -112,8 +113,8 @@ async function fetchAllReviews(apiBase, fullRepo, prNumber, token) {
   return reviews;
 }
 
-async function resolvePullRequest(apiBase, fullRepo, eventName, payload, token) {
-  if (eventName === 'pull_request_review' || eventName === 'pull_request_target' || eventName === 'pull_request') {
+async function resolvePullRequest(apiBase, fullRepo, eventName, payload, token, { fetchImpl = globalThis.fetch } = {}) {
+  if (eventName === 'pull_request_review') {
     const pr = payload.pull_request;
     if (!pr || pr.number == null || !pr.head || !pr.head.sha) return null;
     return pr;
@@ -123,21 +124,27 @@ async function resolvePullRequest(apiBase, fullRepo, eventName, payload, token) 
     const candidate = extractWorkflowRunPrCandidate(payload);
     if (!candidate) return null;
 
-    let prNumber = candidate.prNumber;
+    const prNumber = candidate.prNumber;
     if (!prNumber && candidate.headSha) {
-      // Fork PRs often have empty workflow_run.pull_requests; resolve by matching open PR head SHA.
-      const openPrs = await githubJson(`${apiBase}/repos/${fullRepo}/pulls?state=open&per_page=100`, token);
-      if (Array.isArray(openPrs)) {
+      // Fork PRs often have empty workflow_run.pull_requests; resolve by matching open PR head SHA across pages.
+      for (let page = 1; page <= MAX_PR_PAGES; page += 1) {
+        const openPrs = await githubJson(
+          `${apiBase}/repos/${fullRepo}/pulls?state=open&per_page=100&page=${page}`,
+          token,
+          { fetchImpl }
+        );
+        if (!Array.isArray(openPrs) || openPrs.length === 0) break;
         const match = openPrs.find((p) => p && p.head && p.head.sha === candidate.headSha);
         if (match && match.number != null) {
           return match;
         }
+        if (openPrs.length < 100) break;
       }
       return null;
     }
 
     if (prNumber) {
-      return githubJson(`${apiBase}/repos/${fullRepo}/pulls/${prNumber}`, token);
+      return githubJson(`${apiBase}/repos/${fullRepo}/pulls/${prNumber}`, token, { fetchImpl });
     }
   }
 
@@ -200,19 +207,16 @@ async function main() {
   if (webhookUrl.trim()) {
     const alertPayload = { action, pull_request: pr, review: payload.review };
     const shouldNotifyNeedsApproval =
-      verdict.notifyExternal &&
-      ((eventName === 'workflow_run' && action === 'requested') ||
-        (eventName === 'pull_request_target' &&
-          ['opened', 'reopened', 'synchronize', 'ready_for_review'].includes(action)));
+      verdict.notifyExternal && eventName === 'workflow_run' && action === 'requested';
 
     if (shouldNotifyNeedsApproval) {
-      const embed = buildEventEmbed('external_pr_review', alertPayload, fullRepo);
+      const embed = buildEventEmbed('external_pr_review', alertPayload, fullRepo, { ownerLogin });
       if (embed) {
         const res = await sendWebhook(webhookUrl, buildWebhookPayload(embed));
         process.stdout.write(`pr-governance: discord external_pr_review -> ok=${res.ok}\n`);
       }
     } else if (verdict.reason === 'owner_approved' && eventName === 'pull_request_review') {
-      const embed = buildEventEmbed('external_pr_approved', alertPayload, fullRepo);
+      const embed = buildEventEmbed('external_pr_approved', alertPayload, fullRepo, { ownerLogin });
       if (embed) {
         const res = await sendWebhook(webhookUrl, buildWebhookPayload(embed));
         process.stdout.write(`pr-governance: discord external_pr_approved -> ok=${res.ok}\n`);
@@ -230,6 +234,8 @@ if (require.main === module) {
 
 module.exports = {
   STATUS_CONTEXT,
+  MAX_PR_PAGES,
   evaluatePrGovernance,
   extractWorkflowRunPrCandidate,
+  resolvePullRequest,
 };

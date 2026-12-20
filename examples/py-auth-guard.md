@@ -15,14 +15,12 @@ def test_rejects_expired_token():
 
 ## Guard Catch
 
-`hooks/rattle-contract-guard.js` (PreToolUse) blocks the edit on the swallowed exception:
+`hooks/rattle-contract-guard.js` (`PreToolUse`) flags both the swallowed exception and the bare `# noqa` suppression directly. It **warns** in `full` mode (default) and **hard-blocks** in `strict` mode:
 
 ```text
-open-rattle (full) detected in test_auth_guard.py: swallowed error in test (except ...: pass).
-Fix the root cause instead of suppressing checks or weakening contracts (bypass: OPEN_RATTLE_BYPASS=1).
+open-rattle (strict) detected in test_auth_guard.py: bare # noqa; swallowed error in test (except ...: pass).
+Fix the root cause instead of suppressing checks or weakening contracts.
 ```
-
-(Bare `# noqa` and unspecific suppressions also violate `AGENTS.md` anti-cheating invariants during contract audit/review.)
 
 ## Contract-First Fix
 
@@ -30,7 +28,7 @@ State the contract and separate untrusted parsing from policy evaluation:
 
 - `requires`: `token` is a non-empty UTF-8 string; `now` is a finite Unix timestamp (int seconds).
 - `ensures`: returns a `Claims` object only if signature, `exp > now`, and required `sub` claim all hold; otherwise raises `AuthError` with an explicit reason code.
-- `invariant`: no untrusted token field reaches downstream handlers without passing `validate_token()`.
+- `invariant`: no untrusted token field reaches downstream handlers without passing `validate_claims()`.
 - Effects & trust boundary: signature verification is isolated behind a narrow `verify_signature` boundary helper.
 
 ```python

@@ -9,7 +9,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|apply_patch|patch_file",
+        "matcher": "write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|create_file|create|apply_patch|patch_file|patch|strreplace|search_replace|replace|run_command|Bash|shell|terminal|exec_command",
         "hooks": [
           {
             "type": "command",

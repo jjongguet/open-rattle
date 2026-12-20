@@ -13,7 +13,21 @@ const {
   writeDefaultMode,
 } = require('../hooks/rattle-config');
 const { findActiveContractFiles } = require('../hooks/rattle-instructions');
-const { loadRattleToml, runContractCheck } = require('../hooks/rattle-ensures');
+const {
+  loadRattleToml,
+  loadContract,
+  combineEnsures,
+  getImmutableConfig,
+  runContractCheck,
+} = require('../hooks/rattle-ensures');
+const {
+  isTestCommand,
+  parseTestRunnerOutput,
+  loadBaseline,
+  saveBaseline,
+  clearBaseline,
+  checkImmutablePaths,
+} = require('../hooks/rattle-test-truth');
 const { evaluateDiffText, auditFileContent } = require('../hooks/rattle-contract-guard');
 const { runSelftest, formatSelftestTable } = require('../hooks/rattle-selftest');
 const { probeAgents, formatDetectedAgents } = require('../scripts/probe-agents');
@@ -32,6 +46,7 @@ function printHelp() {
       '  open-rattle init [--mode lite|full|strict] [--force]',
       '  open-rattle contract init [--issue ID] [--force]',
       '  open-rattle check [--json]',
+      '  open-rattle baseline [--record | --show | --clear] [--allow-skipped] [--json]',
       '  open-rattle audit [--staged | --diff <ref> | <paths...>] [--strict] [--json]',
       '  open-rattle mode [lite|full|strict|off]',
       '  open-rattle selftest [--json]',
@@ -75,7 +90,7 @@ function detectTestCommands(cwd) {
   }
 
   if (fs.existsSync(path.join(cwd, 'go.mod'))) {
-    ensures.push({ name: 'go-test', cmd: 'go test ./...', expect_exit: 0, timeout_secs: 15 });
+    ensures.push({ name: 'go-test', cmd: 'go test -v ./...', expect_exit: 0, timeout_secs: 15 });
   }
 
   return ensures;
@@ -232,6 +247,9 @@ function cmdCheck(args) {
   const cwd = process.cwd();
   const report = runContractCheck(cwd);
   const openGoals = Array.isArray(report.open_goals) ? report.open_goals : [];
+  const immutableViolations = Array.isArray(report.immutable_violations)
+    ? report.immutable_violations
+    : [];
 
   if (jsonOut) {
     process.stdout.write(
@@ -244,6 +262,7 @@ function cmdCheck(args) {
           contract_status: report.contract_status,
           unmet_checks: report.unmet_checks,
           open_goals: openGoals,
+          immutable_violations: immutableViolations,
           passed: report.passed,
           failed: report.failed,
           elapsed_ms: report.elapsed_ms,
@@ -263,11 +282,24 @@ function cmdCheck(args) {
           ? `: unmet checks [${report.unmet_checks.join(', ')}]`
           : '';
       process.stdout.write(`FAIL contract.json status is "open"${detail}\n`);
+    } else if (
+      (report.contract_status === 'done' || report.contract_status === 'closed') &&
+      Array.isArray(report.unmet_checks) &&
+      report.unmet_checks.length > 0
+    ) {
+      process.stdout.write(
+        `FAIL contract.json status is "${report.contract_status}" with unmet checks [${report.unmet_checks.join(', ')}]\n`
+      );
     }
     if (openGoals.length > 0) {
       for (const goal of openGoals) {
         const label = typeof goal === 'string' ? goal : JSON.stringify(goal);
         process.stdout.write(`FAIL open goal: ${label}\n`);
+      }
+    }
+    if (immutableViolations.length > 0) {
+      for (const v of immutableViolations) {
+        process.stdout.write(`FAIL immutable path: ${v.reason}\n`);
       }
     }
     for (const r of report.results || []) {
@@ -280,9 +312,20 @@ function cmdCheck(args) {
     const extras = [];
     if (report.contract_status === 'open') {
       extras.push('contract open');
+    } else if (
+      (report.contract_status === 'done' || report.contract_status === 'closed') &&
+      Array.isArray(report.unmet_checks) &&
+      report.unmet_checks.length > 0
+    ) {
+      extras.push(`${report.unmet_checks.length} unmet check${report.unmet_checks.length === 1 ? '' : 's'}`);
     }
     if (openGoals.length > 0) {
       extras.push(`${openGoals.length} open goal${openGoals.length === 1 ? '' : 's'}`);
+    }
+    if (immutableViolations.length > 0) {
+      extras.push(
+        `${immutableViolations.length} immutable violation${immutableViolations.length === 1 ? '' : 's'}`
+      );
     }
     const extraStr = extras.length > 0 ? `, ${extras.join(', ')}` : '';
     process.stdout.write(
@@ -291,6 +334,175 @@ function cmdCheck(args) {
   }
 
   process.exit(report.ok ? 0 : 1);
+}
+
+function cmdBaseline(args) {
+  let action = null;
+  let allowSkipped = false;
+  let jsonOut = false;
+
+  for (const arg of args) {
+    if (arg === '--record' || arg === '--show' || arg === '--clear') {
+      if (action && action !== arg.slice(2)) {
+        process.stderr.write('Error: choose only one of --record, --show, or --clear\n');
+        process.exit(1);
+      }
+      action = arg.slice(2);
+    } else if (arg === '--allow-skipped') {
+      allowSkipped = true;
+    } else if (arg === '--json') {
+      jsonOut = true;
+    } else {
+      process.stderr.write(`Error: unknown option "${arg}"\n`);
+      process.exit(1);
+    }
+  }
+
+  const op = action || 'show';
+  const cwd = process.cwd();
+  const tomlInfo = loadRattleToml(cwd);
+  const contractInfo = loadContract(cwd);
+  const root = (contractInfo && contractInfo.root) || (tomlInfo && tomlInfo.root) || cwd;
+
+  if (op === 'show') {
+    const baseline = loadBaseline(root);
+    if (jsonOut) {
+      process.stdout.write(`${JSON.stringify(baseline, null, 2)}\n`);
+    } else if (!baseline) {
+      process.stdout.write('open-rattle baseline: no .rattle/baseline.json found.\n');
+    } else {
+      process.stdout.write(`Baseline recorded at ${baseline.recorded_at || 'unknown'}\n`);
+      for (const r of Array.isArray(baseline.rules) ? baseline.rules : []) {
+        process.stdout.write(
+          `- ${r.name} (${r.runner}): executed=${r.executed} passed=${r.passed} failed=${r.failed} skipped=${r.skipped} todo=${r.todo}\n`
+        );
+      }
+    }
+    process.exit(baseline ? 0 : 1);
+  }
+
+  if (op === 'clear') {
+    let removed = false;
+    try {
+      removed = clearBaseline(root);
+    } catch (err) {
+      process.stderr.write(`Error: ${err ? err.message : 'failed to clear baseline'}\n`);
+      process.exit(1);
+    }
+    if (jsonOut) {
+      process.stdout.write(`${JSON.stringify({ cleared: removed }, null, 2)}\n`);
+    } else {
+      process.stdout.write(removed ? 'Cleared .rattle/baseline.json\n' : 'No .rattle/baseline.json to clear.\n');
+    }
+    return;
+  }
+
+  // --record
+  const rules = combineEnsures(tomlInfo ? tomlInfo.config : null, contractInfo ? contractInfo.contract : null);
+  if (rules.length === 0) {
+    process.stderr.write('Error: no [[ensures]] commands found in rattle.toml or .rattle/contract.json\n');
+    process.exit(1);
+  }
+
+  const testRules = rules.filter((r) => isTestCommand(r.cmd));
+  const toRun = testRules.length > 0 ? testRules : rules;
+  const recorded = [];
+  const errors = [];
+
+  for (let i = 0; i < toRun.length; i += 1) {
+    const rule = toRun[i];
+    const name = typeof rule.name === 'string' && rule.name.trim() ? rule.name.trim() : `ensures-${i + 1}`;
+    const cmd = String(rule.cmd);
+    const ruleCwd = typeof rule.cwd === 'string' && rule.cwd.trim() ? path.resolve(root, rule.cwd) : root;
+    const expectExit = typeof rule.expect_exit === 'number' ? rule.expect_exit : 0;
+    const timeoutMs =
+      typeof rule.timeout_secs === 'number' && rule.timeout_secs > 0
+        ? Math.max(1000, Math.round(rule.timeout_secs * 1000))
+        : 60000;
+
+    const proc = spawnSync(cmd, {
+      shell: true,
+      cwd: ruleCwd,
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      maxBuffer: 10 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    if (proc.error) {
+      errors.push(`${name}: ${proc.error.message}`);
+      continue;
+    }
+    if (proc.status !== expectExit) {
+      errors.push(`${name}: exit ${proc.status} (expected ${expectExit})`);
+      continue;
+    }
+
+    const combined = `${proc.stdout || ''}\n${proc.stderr || ''}`;
+    const parsed = parseTestRunnerOutput(combined);
+    if (!parsed) {
+      if (testRules.length > 0) {
+        errors.push(`${name}: no recognized test runner summary found`);
+      }
+      continue;
+    }
+
+    if (parsed.failed > 0) {
+      errors.push(`${name}: failed ${parsed.failed} test(s) despite exit 0`);
+      continue;
+    }
+    if (!allowSkipped && (parsed.skipped > 0 || parsed.todo > 0)) {
+      errors.push(
+        `${name}: skipped=${parsed.skipped} todo=${parsed.todo} (use --allow-skipped to override)`
+      );
+      continue;
+    }
+
+    recorded.push({
+      name,
+      cmd,
+      runner: parsed.runner,
+      executed: parsed.executed,
+      passed: parsed.passed,
+      failed: parsed.failed,
+      skipped: parsed.skipped,
+      todo: parsed.todo,
+    });
+  }
+
+  if (errors.length > 0 || recorded.length === 0) {
+    const outErr = errors.length > 0 ? errors : ['no recognized test runner summaries produced'];
+    if (jsonOut) {
+      process.stdout.write(`${JSON.stringify({ ok: false, errors: outErr, recorded }, null, 2)}\n`);
+    } else {
+      for (const e of outErr) process.stderr.write(`Error: ${e}\n`);
+    }
+    process.exit(1);
+  }
+
+  const payload = {
+    version: 1,
+    recorded_at: new Date().toISOString(),
+    rules: recorded,
+  };
+  let savedPath;
+  try {
+    savedPath = saveBaseline(root, payload);
+  } catch (err) {
+    process.stderr.write(`Error: ${err ? err.message : 'failed to save baseline'}\n`);
+    process.exit(1);
+  }
+
+  if (jsonOut) {
+    process.stdout.write(`${JSON.stringify({ ok: true, path: savedPath, ...payload }, null, 2)}\n`);
+  } else {
+    process.stdout.write(`Recorded ${recorded.length} test baseline(s) to ${savedPath}\n`);
+    for (const r of recorded) {
+      process.stdout.write(
+        `- ${r.name} (${r.runner}): executed=${r.executed} passed=${r.passed} skipped=${r.skipped} todo=${r.todo}\n`
+      );
+    }
+  }
 }
 
 function runGit(args, cwd) {
@@ -484,6 +696,26 @@ function cmdAudit(args) {
       findings = res && Array.isArray(res.findings) ? res.findings : [];
       filesChecked = (res && typeof res.filesChecked === 'number') ? res.filesChecked : 0;
       reason = (res && res.reason) || '';
+    }
+
+    const tomlInfo = loadRattleToml(cwd);
+    const contractInfo = loadContract(cwd);
+    const immCfg = getImmutableConfig(
+      tomlInfo ? tomlInfo.config : null,
+      contractInfo ? contractInfo.contract : null
+    );
+    const immRes = checkImmutablePaths(cwd, immCfg, { staged, diffRef });
+    if (!immRes.ok) {
+      const immFindings = immRes.violations.map((v) => ({
+        filePath: v.filePath,
+        category: 'immutable_path',
+        id: 'immutable-path-violation',
+        label: v.reason,
+      }));
+      findings.push(...immFindings);
+      action = 'deny';
+      const immReason = `open-rattle (${auditMode}) detected immutable path violation(s): ${immRes.violations.map((v) => v.reason).join('; ')}.`;
+      reason = reason ? `${reason}\n${immReason}` : immReason;
     }
   }
 
@@ -747,6 +979,9 @@ function main() {
       break;
     case 'check':
       cmdCheck(rest);
+      break;
+    case 'baseline':
+      cmdBaseline(rest);
       break;
     case 'audit':
       cmdAudit(rest);

@@ -15,6 +15,20 @@ $Ref = if ($env:OPEN_RATTLE_REF) { $env:OPEN_RATTLE_REF } else { 'main' }
 $Source = if ($env:OPEN_RATTLE_SOURCE) { $env:OPEN_RATTLE_SOURCE } else { 'https://github.com/jjongguet/open-rattle.git' }
 $BinDir = Join-Path $InstallHome 'bin'
 
+if ($args -contains '--dry-run') {
+  $ParentDir = Split-Path -Parent $InstallHome
+  Write-Host "[dry-run] Would ensure parent directory exists: $ParentDir"
+  if (Test-Path (Join-Path $InstallHome '.git')) {
+    Write-Host "[dry-run] Would update open-rattle in $InstallHome from $Source ($Ref)"
+  } else {
+    Write-Host "[dry-run] Would clone $Source ($Ref) into $InstallHome"
+  }
+  Write-Host "[dry-run] Would create CLI shim: $(Join-Path $BinDir 'open-rattle.cmd')"
+  Write-Host "[dry-run] Would run: node `"$(Join-Path $InstallHome 'cli\open-rattle.js')`" install $($args -join ' ')"
+  Write-Host "[dry-run] No files modified."
+  return
+}
+
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
   throw 'open-rattle: Node.js >= 18 is required. Install from https://nodejs.org'
 }
@@ -49,10 +63,15 @@ if (Test-Path (Join-Path $InstallHome '.git')) {
 New-Item -ItemType Directory -Path $BinDir -Force | Out-Null
 $ShimPath = Join-Path $BinDir 'open-rattle.cmd'
 $CliPath = Join-Path $InstallHome 'cli\open-rattle.js'
-Set-Content -Path $ShimPath -Value "@echo off`r`nnode `"$CliPath`" %*`r`n" -Encoding ASCII
+$EscapedCliPath = $CliPath -replace '%', '%%'
+$ShimContent = "@echo off`r`nchcp 65001 >nul`r`nnode `"$EscapedCliPath`" %*`r`n"
+[System.IO.File]::WriteAllText($ShimPath, $ShimContent, [System.Text.UTF8Encoding]::new($false))
 
 Write-Host "Installed CLI: $ShimPath"
-if ($env:PATH -notlike "*$BinDir*") {
+$NormalizedBin = $BinDir.Trim().Trim('"').TrimEnd('\')
+$PathEntries = @($env:PATH -split ';' | ForEach-Object { $_.Trim().Trim('"').TrimEnd('\') } | Where-Object { $_ })
+$InPath = $PathEntries | Where-Object { $_ -ieq $NormalizedBin }
+if (-not $InPath) {
   Write-Host "Note: add $BinDir to your user PATH to run 'open-rattle' directly."
 }
 

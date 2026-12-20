@@ -597,9 +597,10 @@ test('cli/open-rattle.js supports --version, init, check --json, mode, and docto
     delete env.OPEN_RATTLE_GUARD;
     delete env.OPEN_RATTLE_ENSURES;
 
+    const expectedVersion = require(path.join(ROOT, 'package.json')).version;
     const ver = runNode([BIN, '--version'], { cwd: dir, env });
     assert.equal(ver.status, 0);
-    assert.equal(ver.stdout.trim(), '0.2.1');
+    assert.equal(ver.stdout.trim(), expectedVersion);
 
     // Fake Node project for init detection
     fs.writeFileSync(
@@ -657,11 +658,11 @@ test('cli/open-rattle.js supports --version, init, check --json, mode, and docto
     assert.equal(readModeAfter.status, 0);
     assert.match(readModeAfter.stdout, /^strict\b/);
 
-    // doctor --json reports version 0.2.1 and detected_agents array
+    // doctor --json reports package.json version and detected_agents array
     const doctor = runNode([BIN, 'doctor', '--json'], { cwd: dir, env });
     assert.equal(doctor.status, 0);
     const doctorJson = JSON.parse(doctor.stdout);
-    assert.equal(doctorJson.version, '0.2.1');
+    assert.equal(doctorJson.version, expectedVersion);
     assert.equal(doctorJson.mode, 'strict');
     assert.equal(doctorJson.guard_enabled, true);
     assert.equal(doctorJson.ensures_enabled, true);
@@ -888,4 +889,154 @@ test('scripts/live-sandbox-test.js supports --help and rejects invalid --agents'
   });
   assert.equal(badRes.status, 1);
   assert.match(badRes.stderr, /Unknown agent/);
+});
+
+test('OpenCode setup() handles missing input.cwd, OPEN_RATTLE_STATE_DIR, corrupt config, deactivation, and strips bypass hint', async () => {
+  const dir = makeTempDir('open-rattle-oc-fixes-');
+  try {
+    const stateDir = path.join(dir, 'custom-state');
+    const xdgCfg = path.join(dir, 'xdg-cfg');
+    const cfgPath = path.join(xdgCfg, 'open-rattle', 'config.json');
+    fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
+    fs.writeFileSync(cfgPath, '{ broken json', 'utf8');
+
+    const mod = await import(pathToFileURL(OPENCODE_PLUGIN_PATH).href);
+    const plugin = mod.default;
+
+    await withEnv(
+      {
+        XDG_CONFIG_HOME: xdgCfg,
+        OPEN_RATTLE_STATE_DIR: stateDir,
+        OPEN_RATTLE_DEFAULT_MODE: 'strict',
+        OPEN_RATTLE_BYPASS: undefined,
+        OPEN_RATTLE_GUARD: undefined,
+      },
+      async () => {
+        const registeredCommands = {};
+        const toolHooks = {};
+        const commandHooks = {};
+        const sessionHooks = {};
+        const logs = [];
+        await plugin.setup({
+          directory: dir,
+          commands: { register: async (c) => { registeredCommands[c.name] = c; } },
+          command: { hook: async (name, fn) => { commandHooks[name] = fn; } },
+          session: { hook: async (name, fn) => { sessionHooks[name] = fn; } },
+          tool: { hook: async (name, fn) => { toolHooks[name] = fn; } },
+          log: (msg) => logs.push(msg),
+        });
+
+        // Tool hook with missing input.cwd must not throw ReferenceError: baseDir is not defined
+        const skipToken = '.' + 'skip';
+        let caughtMessage = '';
+        try {
+          await toolHooks['tool.execute.before'](
+            { tool: 'Write' },
+            { args: { file_path: 'a.test.js', content: `test${skipToken}('x', () => {});\n` } }
+          );
+        } catch (err) {
+          caughtMessage = err.message;
+        }
+        assert.match(caughtMessage, /open-rattle \(strict\)/);
+        assert.equal(caughtMessage.includes('OPEN_RATTLE_BYPASS'), false);
+
+        // Mode switch writes to OPEN_RATTLE_STATE_DIR instead of $XDG_CONFIG_HOME/opencode
+        const switchRes = await registeredCommands['open-rattle'].execute('lite');
+        assert.equal(switchRes.mode, 'lite');
+        assert.equal(fs.readFileSync(path.join(stateDir, '.open-rattle-active'), 'utf8').trim(), 'lite');
+        assert.equal(fs.existsSync(path.join(xdgCfg, 'opencode', '.open-rattle-active')), false);
+
+        // Corrupt config.json returns clean error instead of crashing
+        const badDefault = await registeredCommands['open-rattle'].execute('default full');
+        assert.equal(badDefault.action, 'error');
+        assert.match(badDefault.message, /Failed to save open-rattle default mode/);
+
+        // Deactivation via setup() command hook & prompt hook
+        await commandHooks['command.execute.before']({ command: '/stop', arguments: 'open-rattle' });
+        assert.equal(fs.readFileSync(path.join(stateDir, '.open-rattle-active'), 'utf8').trim(), 'off');
+
+        await registeredCommands['open-rattle'].execute('strict');
+        await sessionHooks.prompt({ prompt: 'normal mode' });
+        assert.equal(fs.readFileSync(path.join(stateDir, '.open-rattle-active'), 'utf8').trim(), 'off');
+
+        // Deactivation via server() command.execute.before without leading '/' bug
+        const hooks = await plugin.server({ directory: dir });
+        await registeredCommands['open-rattle'].execute('full');
+        await hooks['command.execute.before']({ command: 'stop', arguments: 'rattle' });
+        assert.equal(fs.readFileSync(path.join(stateDir, '.open-rattle-active'), 'utf8').trim(), 'off');
+
+        // formatContractCheckFailure reports immutable_violations clearly instead of "0 failed"
+        const immDir = path.join(dir, 'imm-repo');
+        fs.mkdirSync(path.join(immDir, 'tests'), { recursive: true });
+        const gitRun = (gitArgs) => {
+          const r = spawnSync('git', gitArgs, { cwd: immDir, encoding: 'utf8', timeout: 10000 });
+          assert.equal(r.status, 0, `git ${gitArgs.join(' ')} failed: ${r.stderr}`);
+        };
+        gitRun(['init']);
+        gitRun(['config', 'user.email', 'test@example.com']);
+        gitRun(['config', 'user.name', 'Test User']);
+        fs.writeFileSync(path.join(immDir, 'tests', 'a.test.js'), 'const a = 1;\n', 'utf8');
+        fs.writeFileSync(path.join(immDir, 'rattle.toml'), 'mode = "strict"\nimmutable_tests = true\n', 'utf8');
+        gitRun(['add', '.']);
+        gitRun(['commit', '-m', 'init']);
+        fs.writeFileSync(path.join(immDir, 'tests', 'a.test.js'), 'const a = 2;\n', 'utf8');
+
+        await registeredCommands['open-rattle'].execute('strict');
+        const logsBeforeImm = logs.length;
+        await sessionHooks.idle({ cwd: immDir });
+        const immMsg = logs.slice(logsBeforeImm).join('\n');
+        assert.match(immMsg, /immutable path violation\(s\): tests\/a\.test\.js/);
+        assert.equal(immMsg.includes('0 failed'), false);
+      }
+    );
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('Copilot/Goose manifests omit invalid commands/ path pointing at Gemini TOML files', () => {
+  const rootPlugin = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin.json'), 'utf8'));
+  const ghPlugin = JSON.parse(fs.readFileSync(path.join(ROOT, '.github', 'plugin', 'plugin.json'), 'utf8'));
+  const ghMarket = JSON.parse(fs.readFileSync(path.join(ROOT, '.github', 'plugin', 'marketplace.json'), 'utf8'));
+
+  assert.equal('commands' in rootPlugin, false);
+  assert.equal('commands' in ghPlugin, false);
+  assert.equal('commands' in ghMarket.plugins[0], false);
+  assert.equal(rootPlugin.skills, 'skills/');
+  assert.equal(ghPlugin.skills, 'skills/');
+  assert.equal(ghMarket.plugins[0].skills, 'skills/');
+});
+
+test('install.sh --dry-run is strictly zero-mutation and install.ps1 avoids ASCII/substring/batch hazards', () => {
+  if (process.platform !== 'win32') {
+    const dir = makeTempDir('open-rattle-install-dry-');
+    try {
+      const installHome = path.join(dir, 'nested', 'install-home');
+      const binDir = path.join(dir, 'nested', 'bin');
+      const res = spawnSync('bash', [path.join(ROOT, 'install.sh'), '--dry-run'], {
+        env: {
+          ...process.env,
+          OPEN_RATTLE_HOME: installHome,
+          OPEN_RATTLE_BIN_DIR: binDir,
+        },
+        encoding: 'utf8',
+        timeout: 10000,
+      });
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /\[dry-run\]/);
+      assert.match(res.stdout, /No files modified/);
+      assert.equal(fs.existsSync(path.join(dir, 'nested')), false, 'install.sh --dry-run must not touch disk');
+    } finally {
+      cleanupTempDir(dir);
+    }
+  }
+
+  const ps1 = fs.readFileSync(path.join(ROOT, 'install.ps1'), 'utf8');
+  assert.equal(ps1.includes('-Encoding ASCII'), false);
+  assert.match(ps1, /UTF8Encoding\]::new\(\$false\)/);
+  assert.match(ps1, /chcp 65001/);
+  assert.match(ps1, /-replace '%', '%%'/);
+  assert.equal(ps1.includes('-notlike "*$BinDir*"'), false);
+  assert.match(ps1, /-split ';'/);
+  assert.match(ps1, /--dry-run/);
 });

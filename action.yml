@@ -1,12 +1,12 @@
 name: "open-rattle contract audit"
-description: "Audit PR diffs or explicit paths for test skips, deleted tests, weakened assertions, bare suppressions, and contract tampering."
+description: "Audit PR diffs or explicit paths for test skips, deleted tests, weakened assertions, bare suppressions, and contract tampering. Requires Node.js >= 18 and actions/checkout with fetch-depth: 0 for multi-commit PR diffs."
 branding:
   icon: "shield"
   color: "blue"
 
 inputs:
   diff_ref:
-    description: "Git ref to diff against (ignored when paths is provided)."
+    description: "Git ref to diff against (ignored when paths is provided). Requires actions/checkout with fetch-depth: 0 on multi-commit PRs (shallow checkouts lack HEAD~1 / base SHA)."
     required: false
     default: "${{ github.event.pull_request.base.sha || 'HEAD~1' }}"
   paths:

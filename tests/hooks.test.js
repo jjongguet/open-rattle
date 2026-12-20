@@ -766,3 +766,70 @@ test('detectHost and rattle-activate.js honor OPEN_RATTLE_STATE_DIR without poll
     cleanupTempDir(dir);
   }
 });
+
+test('detectHost recognizes QODER_PLUGIN_ROOT as qoder', () => {
+  const detected = detectHost({
+    QODER_PLUGIN_ROOT: '/tmp/qoder-plugin',
+    QODER_CONFIG_DIR: '/tmp/qoder-cfg',
+    CODEBUDDY_PLUGIN_ROOT: '/tmp/cb',
+    CURSOR_VERSION: '1.0.0',
+  });
+  assert.equal(detected.host, 'qoder');
+  assert.equal(detected.isQoder, true);
+  assert.equal(detected.stateDir, '/tmp/qoder-cfg');
+});
+
+test('rattle-mode-tracker.js emits BeforeAgent and instructions on mode switch for --host gemini', () => {
+  const dir = makeTempDir('open-rattle-gemini-tracker-');
+  try {
+    const env = makeBaseEnv(dir, { GEMINI_CLI_HOME: path.join(dir, 'gemini-home') });
+    const res = spawnSync(process.execPath, [TRACKER_SCRIPT, '--host', 'gemini'], {
+      input: JSON.stringify({ prompt: '/open-rattle strict', cwd: dir }),
+      env,
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.equal(res.status, 0, res.stderr);
+    const parsed = JSON.parse(res.stdout);
+    assert.equal(parsed.hookSpecificOutput.hookEventName, 'BeforeAgent');
+    assert.match(parsed.hookSpecificOutput.additionalContext, /OPEN-RATTLE MODE ACTIVE — level: strict/);
+    assert.match(parsed.hookSpecificOutput.additionalContext, /Contract/i);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('rattle-subagent.js honors --event PreToolUse and payload.hook_event_name with data.cwd', () => {
+  const dir = makeTempDir('open-rattle-qoder-subagent-');
+  try {
+    const env = makeBaseEnv(dir, { QODER_PLUGIN_ROOT: ROOT });
+    const qoderFlag = path.join(env.QODER_CONFIG_DIR, '.open-rattle-active');
+    writeModeFlag(qoderFlag, 'full');
+
+    const resFlag = spawnSync(process.execPath, [SUBAGENT_SCRIPT, '--host', 'qoder', '--event', 'PreToolUse'], {
+      input: JSON.stringify({ cwd: dir }),
+      env,
+      cwd: os.tmpdir(),
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.equal(resFlag.status, 0, resFlag.stderr);
+    const jsonFlag = JSON.parse(resFlag.stdout);
+    assert.equal(jsonFlag.hookSpecificOutput.hookEventName, 'PreToolUse');
+    assert.match(jsonFlag.hookSpecificOutput.additionalContext, /OPEN-RATTLE MODE ACTIVE — level: full/);
+
+    const resPayload = spawnSync(process.execPath, [SUBAGENT_SCRIPT, '--host', 'qoder'], {
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: dir }),
+      env,
+      cwd: os.tmpdir(),
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    assert.equal(resPayload.status, 0, resPayload.stderr);
+    const jsonPayload = JSON.parse(resPayload.stdout);
+    assert.equal(jsonPayload.hookSpecificOutput.hookEventName, 'PreToolUse');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});

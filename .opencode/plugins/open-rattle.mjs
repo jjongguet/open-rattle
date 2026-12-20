@@ -52,6 +52,13 @@ const SKILL_NAMES = [
 ];
 
 function getFlagPath() {
+  const explicit =
+    typeof process.env.OPEN_RATTLE_STATE_DIR === 'string' && process.env.OPEN_RATTLE_STATE_DIR.trim()
+      ? process.env.OPEN_RATTLE_STATE_DIR.trim()
+      : '';
+  if (explicit) {
+    return path.join(explicit, '.open-rattle-active');
+  }
   const xdgConfig = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
   return path.join(xdgConfig, 'opencode', '.open-rattle-active');
 }
@@ -132,8 +139,19 @@ function loadCommands() {
   return commands;
 }
 
+function stripBypassHint(msg) {
+  return String(msg || '').replace(/\s*\(bypass:\s*OPEN_RATTLE_BYPASS=1\)/gi, '');
+}
+
 function applyModeCommand(rawArgs) {
   const text = String(rawArgs || '').trim();
+  if (text && isDeactivationCommand(text)) {
+    return {
+      action: 'switch',
+      mode: writeMode('off'),
+      message: 'open-rattle mode switched to: off',
+    };
+  }
   const tokens = text.length > 0 ? text.split(/\s+/) : [];
 
   if (tokens.length === 0) {
@@ -163,7 +181,16 @@ function applyModeCommand(rawArgs) {
         message: `Usage: /open-rattle default <lite|full|strict|off>`,
       };
     }
-    writeDefaultMode(target);
+    try {
+      writeDefaultMode(target);
+    } catch (err) {
+      const code = err && err.code ? ` (${err.code})` : '';
+      return {
+        action: 'error',
+        mode: readMode(),
+        message: `Failed to save open-rattle default mode${code}: ${err ? err.message : 'unknown error'}`,
+      };
+    }
     return {
       action: 'default',
       mode: target,
@@ -205,12 +232,21 @@ function buildContextPayload(cwd) {
 
 function formatContractCheckFailure(res) {
   const parts = [];
+  if (res?.contract_status === 'open') {
+    parts.push('contract status is still "open"');
+  }
   if (Array.isArray(res?.unmet_checks) && res.unmet_checks.length > 0) {
     parts.push(`unmet checks: ${res.unmet_checks.join(', ')}`);
   }
   if (Array.isArray(res?.open_goals) && res.open_goals.length > 0) {
     const goals = res.open_goals.map((g) => (typeof g === 'string' ? g : g?.id || g?.name || JSON.stringify(g)));
     parts.push(`open goals: ${goals.join(', ')}`);
+  }
+  if (Array.isArray(res?.immutable_violations) && res.immutable_violations.length > 0) {
+    const items = res.immutable_violations.map((v) =>
+      typeof v === 'string' ? v : v?.filePath || v?.reason || JSON.stringify(v)
+    );
+    parts.push(`immutable path violation(s): ${items.join(', ')}`);
   }
   if (Array.isArray(res?.results)) {
     const failed = res.results.filter((r) => r && !r.ok);
@@ -260,6 +296,7 @@ export default {
 
   async setup(ctx) {
     if (!ctx) return;
+    const baseDir = ctx.directory || ctx.worktree || process.cwd();
 
     const skills = loadSkills();
     const commands = loadCommands();
@@ -319,7 +356,7 @@ export default {
       const addRuleset = async (input, output) => {
         const mode = readMode();
         if (mode === 'off') return;
-        const instructions = getRattleInstructions(mode, input?.cwd || process.cwd());
+        const instructions = getRattleInstructions(mode, input?.cwd || baseDir);
         if (!instructions) return;
         const text = String(instructions).trim();
         if (Array.isArray(output?.system)) {
@@ -335,7 +372,7 @@ export default {
         try {
           const mode = readMode();
           if (mode === 'off') return;
-          const res = runContractCheck(input?.cwd || process.cwd());
+          const res = runContractCheck(input?.cwd || baseDir);
           if (!res || !res.hasContract || res.ok) return;
           if (typeof ctx.log === 'function') {
             ctx.log(formatContractCheckFailure(res));
@@ -352,6 +389,48 @@ export default {
         await hookFn('idle', runIdleCheck);
       } catch {
         // Host may not support the 'idle' session hook event.
+      }
+      try {
+        await hookFn('prompt', async (input) => {
+          const text = typeof input?.prompt === 'string'
+            ? input.prompt
+            : typeof input?.text === 'string'
+              ? input.text
+              : '';
+          if (text && isDeactivationCommand(text)) {
+            writeMode('off');
+            if (typeof ctx.log === 'function') {
+              ctx.log('open-rattle mode switched to: off');
+            }
+          }
+        });
+      } catch {
+        // Host may not support the 'prompt' session hook event.
+      }
+    }
+
+    if (typeof ctx.command?.hook === 'function') {
+      try {
+        await ctx.command.hook('command.execute.before', async (input) => {
+          const commandName = String(input?.command || '').replace(/^\//, '').trim().toLowerCase();
+          const rawArgs = String(input?.arguments || input?.args || '').trim();
+          if (commandName === 'open-rattle') {
+            const result = applyModeCommand(rawArgs);
+            if (result.message && typeof ctx.log === 'function') {
+              ctx.log(result.message);
+            }
+            return;
+          }
+          const rawText = [commandName, rawArgs].filter(Boolean).join(' ').trim();
+          if (rawText && isDeactivationCommand(rawText)) {
+            writeMode('off');
+            if (typeof ctx.log === 'function') {
+              ctx.log('open-rattle mode switched to: off');
+            }
+          }
+        });
+      } catch {
+        // Host may not support command.execute.before in V2 setup.
       }
     }
 
@@ -370,11 +449,11 @@ export default {
         );
 
         if (res?.action === 'deny') {
-          throw new Error(res.reason || 'Blocked by open-rattle contract guard.');
+          throw new Error(stripBypassHint(res.reason) || 'Blocked by open-rattle contract guard.');
         }
 
         if (res?.action === 'warn' && typeof ctx.log === 'function') {
-          ctx.log(res.reason || 'open-rattle contract guard warning.');
+          ctx.log(stripBypassHint(res.reason) || 'open-rattle contract guard warning.');
         }
       });
     }
@@ -429,8 +508,8 @@ export default {
           return;
         }
 
-        const fullInput = commandName ? `/${commandName} ${rawArgs}`.trim() : rawArgs;
-        if (fullInput && isDeactivationCommand(fullInput)) {
+        const rawText = [commandName, rawArgs].filter(Boolean).join(' ').trim();
+        if (rawText && isDeactivationCommand(rawText)) {
           writeMode('off');
         }
       },
@@ -449,7 +528,7 @@ export default {
         );
 
         if (res && res.action === 'deny') {
-          throw new Error(res.reason || 'Blocked by open-rattle contract guard.');
+          throw new Error(stripBypassHint(res.reason) || 'Blocked by open-rattle contract guard.');
         }
 
         if (res && res.action === 'warn' && client?.app?.log) {
@@ -457,7 +536,7 @@ export default {
             body: {
               service: 'open-rattle',
               level: 'warn',
-              message: res.reason || 'open-rattle contract guard warning.',
+              message: stripBypassHint(res.reason) || 'open-rattle contract guard warning.',
             },
           });
         }

@@ -22,8 +22,6 @@ function transfer(accounts, from, to, amount) {
     throw new RangeError(`Unknown destination account: ${to}`);
   }
 
-  // BUG: missing validation for non-positive/non-finite amounts (InvalidAmountError)
-  // BUG: missing overdraft check before mutating balances (InsufficientFundsError)
   accounts[from] -= amount;
   accounts[to] += amount;
 

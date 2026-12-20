@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.QODER_PLUGIN_ROOT)/*'*/\" hooks/rattle-mode-tracker.js",
+            "command": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.QODER_PLUGIN_ROOT)/*'*/\" hooks/rattle-mode-tracker.js --host qoder",
             "timeout": 15
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.QODER_PLUGIN_ROOT)/*'*/\" hooks/rattle-subagent.js",
+            "command": "node -e \"/*'*/(function(r){if(r)require(path.join(r.split(path.win32.sep).join(path.posix.sep),process.argv[1]))})(process.env.QODER_PLUGIN_ROOT)/*'*/\" hooks/rattle-subagent.js --host qoder --event PreToolUse",
             "timeout": 15
           }
         ]

@@ -21,21 +21,35 @@ else:
     _spec.loader.exec_module(_root)
 
 register = _root.register
+ALL_SKILLS = _root.ALL_SKILLS
+DEFAULT_MODE = _root.DEFAULT_MODE
 SKILL_COMMANDS = _root.SKILL_COMMANDS
 filter_skill_body_for_mode = _root.filter_skill_body_for_mode
 build_injected_context = _root.build_injected_context
 _pre_llm_call = _root._pre_llm_call
+_pre_tool_call = _root._pre_tool_call
+_pre_verify = _root._pre_verify
 _skills_dir = _root._skills_dir
 evaluate_pre_tool = _root.evaluate_pre_tool
+normalize_mode = _root.normalize_mode
+read_default_mode = _root.read_default_mode
+write_default_mode = _root.write_default_mode
 rewrite_gateway_command = _root.rewrite_gateway_command
 
 __all__ = [
     "register",
+    "ALL_SKILLS",
+    "DEFAULT_MODE",
     "SKILL_COMMANDS",
     "filter_skill_body_for_mode",
     "build_injected_context",
     "_pre_llm_call",
+    "_pre_tool_call",
+    "_pre_verify",
     "_skills_dir",
     "evaluate_pre_tool",
+    "normalize_mode",
+    "read_default_mode",
+    "write_default_mode",
     "rewrite_gateway_command",
 ]

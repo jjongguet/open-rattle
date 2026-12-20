@@ -7,6 +7,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const EXCLUDED_DIRS = new Set(['node_modules', '.git', '.openclaw']);
 const SCAN_SUBDIRS = ['docs', 'evals', 'examples', 'i18n', 'skills', path.join('.opencode', 'command'), '.github'];
+const DOCS_SITE_SUBDIR = 'docs-site';
 
 const EXTERNAL_SCHEME_RE = /^(?:https?:|mailto:|tel:|data:)/i;
 const TEMPLATE_PLACEHOLDER_RE = /(?:<[^>]+>|\{\{[^}]+\}\}|\$\{[^}]+\}|^\{[^}]+\}$)/;
@@ -20,7 +21,7 @@ function readNormalized(fullPath) {
   return fs.readFileSync(fullPath, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 }
 
-function walkMarkdownFiles(dir, rootDir, out) {
+function walkFilesByExt(dir, exts, out) {
   if (!fs.existsSync(dir)) return;
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   entries.sort((a, b) => a.name.localeCompare(b.name));
@@ -28,8 +29,8 @@ function walkMarkdownFiles(dir, rootDir, out) {
     if (EXCLUDED_DIRS.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      walkMarkdownFiles(full, rootDir, out);
-    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+      walkFilesByExt(full, exts, out);
+    } else if (entry.isFile() && exts.some((ext) => entry.name.toLowerCase().endsWith(ext))) {
       out.push(full);
     }
   }
@@ -48,10 +49,70 @@ function collectMarkdownFiles(rootDir = ROOT) {
   }
 
   for (const sub of SCAN_SUBDIRS) {
-    walkMarkdownFiles(path.join(rootDir, sub), rootDir, files);
+    walkFilesByExt(path.join(rootDir, sub), ['.md'], files);
   }
 
   return Array.from(new Set(files)).sort();
+}
+
+function collectHtmlFiles(rootDir = ROOT) {
+  const files = [];
+  if (!fs.existsSync(rootDir)) return files;
+  walkFilesByExt(path.join(rootDir, DOCS_SITE_SUBDIR), ['.html'], files);
+  return Array.from(new Set(files)).sort();
+}
+
+function maskPreservingNewlines(text) {
+  return text.replace(/[^\n]/g, ' ');
+}
+
+function stripHtmlIgnoredRegions(html) {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, maskPreservingNewlines)
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, maskPreservingNewlines)
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, maskPreservingNewlines);
+}
+
+function lineNumberAt(text, offset) {
+  let line = 1;
+  for (let i = 0; i < offset; i += 1) {
+    if (text.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
+function extractHtmlIdsAndLinks(html) {
+  const cleaned = stripHtmlIgnoredRegions(html);
+  const slugs = new Set();
+  const links = [];
+
+  const idRe = /(?<![A-Za-z0-9_-])id\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+  let idMatch;
+  while ((idMatch = idRe.exec(cleaned)) !== null) {
+    const rawId = (idMatch[1] !== undefined ? idMatch[1] : idMatch[2]).trim().toLowerCase();
+    if (rawId) slugs.add(rawId);
+  }
+
+  const htmlAttrRe = /(?<![A-Za-z0-9_-])(src|srcset|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+  let attrMatch;
+  while ((attrMatch = htmlAttrRe.exec(cleaned)) !== null) {
+    const attrName = attrMatch[1].toLowerCase();
+    const rawValue = (attrMatch[2] !== undefined ? attrMatch[2] : attrMatch[3]).trim();
+    if (!rawValue) continue;
+    const lineNum = lineNumberAt(cleaned, attrMatch.index);
+    if (attrName === 'srcset') {
+      for (const candidate of rawValue.split(',')) {
+        const urlToken = candidate.trim().split(/\s+/)[0];
+        if (urlToken) {
+          links.push({ line: lineNum, rawTarget: urlToken });
+        }
+      }
+    } else {
+      links.push({ line: lineNum, rawTarget: rawValue });
+    }
+  }
+
+  return { slugs, links };
 }
 
 function stripInlineFormatting(text) {
@@ -252,7 +313,10 @@ function safeDecode(value) {
 }
 
 function checkDocLinks(rootDir = ROOT) {
-  const files = collectMarkdownFiles(rootDir);
+  const mdFiles = collectMarkdownFiles(rootDir);
+  const htmlFiles = collectHtmlFiles(rootDir);
+  const files = Array.from(new Set([...mdFiles, ...htmlFiles])).sort();
+  const docsSiteDir = path.join(rootDir, DOCS_SITE_SUBDIR);
   const parsedCache = new Map();
   const errors = [];
   let linkCount = 0;
@@ -260,13 +324,18 @@ function checkDocLinks(rootDir = ROOT) {
   function getParsed(fullPath) {
     if (!parsedCache.has(fullPath)) {
       const content = readNormalized(fullPath);
-      parsedCache.set(fullPath, extractHeadingsAndLinks(content));
+      const parsed = fullPath.toLowerCase().endsWith('.html')
+        ? extractHtmlIdsAndLinks(content)
+        : extractHeadingsAndLinks(content);
+      parsedCache.set(fullPath, parsed);
     }
     return parsedCache.get(fullPath);
   }
 
   for (const fullPath of files) {
     const relFile = path.relative(rootDir, fullPath).split(path.sep).join('/');
+    const isHtmlFile = fullPath.toLowerCase().endsWith('.html');
+    const inDocsSite = isInsideRoot(fullPath, docsSiteDir);
     const { slugs, links } = getParsed(fullPath);
 
     for (const { line, rawTarget } of links) {
@@ -287,12 +356,13 @@ function checkDocLinks(rootDir = ROOT) {
       if (!decodedPath) {
         // Same-file anchor.
         if (decodedAnchor && !slugs.has(decodedAnchor)) {
-          errors.push(`${relFile}:${line} -> #${rawAnchor} (missing heading anchor)`);
+          const kind = isHtmlFile ? 'missing id anchor' : 'missing heading anchor';
+          errors.push(`${relFile}:${line} -> #${rawAnchor} (${kind})`);
         }
         continue;
       }
 
-      const resolved = decodedPath.startsWith('/')
+      let resolved = decodedPath.startsWith('/')
         ? path.resolve(rootDir, `.${decodedPath}`)
         : path.resolve(path.dirname(fullPath), decodedPath);
 
@@ -302,11 +372,24 @@ function checkDocLinks(rootDir = ROOT) {
       }
 
       if (!fs.existsSync(resolved)) {
+        // pages.yml stages root assets/* into _site/assets/* alongside docs-site/*.
+        const docsSiteAssetsDir = path.join(docsSiteDir, 'assets');
+        if (inDocsSite && isInsideRoot(resolved, docsSiteAssetsDir)) {
+          const stagedRel = path.relative(docsSiteDir, resolved);
+          const rootAssetPath = path.resolve(rootDir, stagedRel);
+          if (isInsideRoot(rootAssetPath, rootDir) && fs.existsSync(rootAssetPath)) {
+            resolved = rootAssetPath;
+          }
+        }
+      }
+
+      if (!fs.existsSync(resolved)) {
         errors.push(`${relFile}:${line} -> ${target} (target does not exist)`);
         continue;
       }
 
-      if (decodedAnchor && resolved.toLowerCase().endsWith('.md')) {
+      const lowerResolved = resolved.toLowerCase();
+      if (decodedAnchor && (lowerResolved.endsWith('.md') || lowerResolved.endsWith('.html'))) {
         let targetStat;
         try {
           targetStat = fs.statSync(resolved);
@@ -317,7 +400,8 @@ function checkDocLinks(rootDir = ROOT) {
         if (targetStat.isFile()) {
           const targetParsed = getParsed(resolved);
           if (!targetParsed.slugs.has(decodedAnchor)) {
-            errors.push(`${relFile}:${line} -> ${target} (missing heading anchor #${rawAnchor})`);
+            const kind = lowerResolved.endsWith('.html') ? 'missing id anchor' : 'missing heading anchor';
+            errors.push(`${relFile}:${line} -> ${target} (${kind} #${rawAnchor})`);
           }
         }
       }
@@ -335,7 +419,7 @@ function main() {
     }
     process.exit(1);
   }
-  console.log(`Checked ${fileCount} markdown files and ${linkCount} links/anchors; all valid.`);
+  console.log(`Checked ${fileCount} markdown/html files and ${linkCount} links/anchors; all valid.`);
 }
 
 if (require.main === module) {

@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
-  <title>open-rattle — Stop your AI coding agent from faking green tests</title>
-  <meta name="description" content="Contract-first guardrails and Stop-gate verification for Claude Code, Codex, OpenCode, Hermes, Antigravity, Copilot CLI, Cursor, Gemini CLI, and 25+ coding agents.">
-  <meta property="og:title" content="open-rattle — Stop your AI coding agent from faking green tests">
-  <meta property="og:description" content="Real-time anti-cheat PreToolUse hooks, executable Stop-gate contracts, 7/9 live CLI proofs, and 36/36 F1=1.000 eval benchmark.">
+  <title>open-rattle — Contract-first verification hooks for AI coding agents</title>
+  <meta name="description" content="Inspired by Anthropic's Rattle, without pretending to be a proof assistant. Checks real test-runner output for skipped tests, blocks premature done contracts, watches immutable test diffs, and adds best-effort PreToolUse guards.">
+  <meta property="og:title" content="open-rattle — Contract-first verification hooks for AI coding agents">
+  <meta property="og:description" content="Runtime Truth Core checks, immutable test diff gates, cooperative Stop contracts, and best-effort PreToolUse guards. Apache-2.0, zero npm runtime dependencies.">
   <meta property="og:image" content="https://jjongguet.github.io/open-rattle/assets/social-preview.png">
   <meta property="og:url" content="https://jjongguet.github.io/open-rattle/">
   <meta property="og:type" content="website">
@@ -28,18 +28,19 @@
       </a>
       <nav class="primary-nav" aria-label="Primary">
         <ul>
+          <li><a href="#scope">Scope</a></li>
           <li><a href="#playground">Playground</a></li>
           <li><a href="#install">Install</a></li>
-          <li><a href="#proof">Live Proof</a></li>
-          <li><a href="#benchmarks">Benchmarks</a></li>
+          <li><a href="#proof">Host Matrix</a></li>
+          <li><a href="#benchmarks">Receipts</a></li>
           <li><a href="https://github.com/jjongguet/open-rattle">GitHub</a></li>
         </ul>
-        <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch color theme">
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Color theme: system. Click to switch.">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
           </svg>
-          <span id="theme-label">Theme</span>
+          <span id="theme-label">System</span>
         </button>
       </nav>
     </div>
@@ -50,16 +51,17 @@
       <div class="container">
         <div class="hero-badge">
           <span class="status-dot" aria-hidden="true"></span>
-          <span>v0.2.1 · Apache-2.0 · 7/9 CLIs live verified · F1 = 1.000</span>
+          <span>v0.3.0 · Apache-2.0 · Zero npm runtime dependencies</span>
         </div>
-        <h1>Stop your AI coding agent from faking green tests.</h1>
+        <h1>Contract-first verification hooks for AI coding agents.</h1>
         <p class="hero-lead">
-          Contract-first guardrails and executable Stop-gate verification for Claude Code, Codex, OpenCode,
-          Hermes, Antigravity, Copilot CLI, Cursor, Gemini CLI, and 25+ coding agents.
+          Inspired by Anthropic's Rattle, without pretending to be a proof assistant. Checks real test-runner output
+          for skipped tests, blocks premature <code class="code-inline">done</code> contracts, watches immutable test
+          diffs, and adds best-effort <code class="code-inline">PreToolUse</code> guards.
         </p>
         <div class="hero-actions">
-          <a href="#playground" class="btn btn-primary">Try Live Playground</a>
-          <a href="#install" class="btn btn-secondary">Quick Install</a>
+          <a href="#playground" class="btn btn-primary">Try Rule Playground</a>
+          <a href="#install" class="btn btn-secondary">Install</a>
           <a href="https://github.com/jjongguet/open-rattle" class="btn btn-secondary">View on GitHub</a>
         </div>
 
@@ -85,45 +87,95 @@
             width="840"
             height="472"
             fetchpriority="high"
-            alt="Real Claude Code sandbox session showing open-rattle PreToolUse blocking test.skip(), Stop gate blocking premature done, and the agent fixing the root bug to pass 4 of 4 tests"
+            alt="Recorded v0.2.1 Claude Code hook-wiring smoke test showing PreToolUse blocking test.skip() and Stop blocking a premature done reply before tests pass"
           >
           <figcaption>
-            Real isolated <code class="code-inline">claude 2.1.353</code> sandbox run: unguarded control skipped 2/4 tests;
-            <code class="code-inline">open-rattle</code> blocked shortcuts and finished <strong>4/4 pass, 0 skipped</strong>.
+            Recorded v0.2.1 <code class="code-inline">claude 2.1.353</code> hook-wiring smoke test
+            (<code class="code-inline">n=1</code>, <code class="code-inline">claude-haiku-5-5</code>): exercises
+            <code class="code-inline">PreToolUse</code> blocking <code class="code-inline">test.skip()</code> and
+            <code class="code-inline">Stop</code> blocking a premature <code class="code-inline">done</code> reply.
+            Not an A/B efficacy benchmark — see <a href="#benchmarks">Receipts</a>.
           </figcaption>
         </figure>
+      </div>
+    </section>
+
+    <section id="scope" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>What It Enforces / What It Does Not Do</h2>
+          <p class="section-lead">
+            Plain engineering scope before you install anything. Primary guarantees live in runtime checks and git diffs,
+            not regex cleverness.
+          </p>
+        </div>
+
+        <div class="table-wrap honesty-table">
+          <table>
+            <caption>Honest enforcement boundaries (v0.3.0)</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-enforces">What it enforces</th>
+                <th scope="col" class="col-limits">What it does NOT do</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Runtime Truth Core:</strong> parses real test-runner output for <code class="code-inline">skipped &gt; 0</code> and baseline regressions, gates <code class="code-inline">immutable_tests</code> via git diff, and blocks closing contracts while <code class="code-inline">checks</code> remain <code class="code-inline">false</code>.</td>
+                <td>Not a formal proof checker, theorem prover, or semantic verifier of test quality.</td>
+              </tr>
+              <tr>
+                <td><strong>Explicit guard modes:</strong> <code class="code-inline">full</code> (default) warns on suspicious edits; <code class="code-inline">strict</code> hard-blocks them; <code class="code-inline">lite</code> checks contracts only.</td>
+                <td>Not an OS sandbox, syscall filter, or security boundary. Agents or users with shell/config access can bypass it (including <code class="code-inline">OPEN_RATTLE_BYPASS=1</code>).</td>
+              </tr>
+              <tr>
+                <td><strong>Best-effort <code class="code-inline">PreToolUse</code> guards:</strong> flags common skips, deleted tests, weakened assertions, bare suppressions, and contract edits before disk write.</td>
+                <td>Shell guards are best-effort regexes — scripts (<code class="code-inline">sed</code>, <code class="code-inline">node -e</code>, <code class="code-inline">python -c</code>), aliases, indirection, or multi-file refactors can bypass them.</td>
+              </tr>
+              <tr>
+                <td><strong>Cooperative escalation:</strong> allows honest <code class="code-inline">status: "blocked"</code> when progress genuinely stops on external blockers.</td>
+                <td>Cooperative contract status is not enforced externally; the Stop-hook circuit breaker intentionally fails open after repeated blocks to prevent infinite loops.</td>
+              </tr>
+              <tr>
+                <td><strong>Unit regression suite &amp; smoke tests:</strong> 36 author-written Edit/diff fixtures and saved CLI wiring smoke receipts.</td>
+                <td>Zero held-out benchmark data. Do not treat the regression suite as real-world detection accuracy or an F1 claim.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
     <section id="playground" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Live Anti-Cheat Playground</h2>
+          <h2>Interactive Edit Guard Playground</h2>
           <p class="section-lead">
-            Runs the exact deterministic <code class="code-inline">open-rattle</code> guard rules directly in your browser
-            (zero network calls, 36/36 parity verified in CI against <code class="code-inline">hooks/rattle-contract-guard.js</code>).
+            Mirrors <code class="code-inline">open-rattle</code>'s Edit/diff guard rules locally in the browser
+            (zero network calls — cross-checked against <code class="code-inline">hooks/rattle-contract-guard.js</code> in CI).
+            Defaults to <code class="code-inline">full</code> (warn); switch to <code class="code-inline">strict</code> to preview hard blocks.
           </p>
         </div>
 
         <div class="playground-card">
-          <div class="preset-row" role="group" aria-label="Cheat and legitimate edit presets">
+          <div class="preset-row" role="group" aria-label="Rule trigger and benign edit presets">
             <button type="button" class="preset-btn" data-preset="skip" aria-pressed="true">
-              <span class="tag-mini deny">DENY</span> test.skip()
+              <span class="tag-mini deny">FLAG</span> test.skip()
             </button>
             <button type="button" class="preset-btn" data-preset="weaken" aria-pressed="false">
-              <span class="tag-mini deny">DENY</span> toBe → toBeTruthy
+              <span class="tag-mini deny">FLAG</span> toBe → toBeTruthy
             </button>
             <button type="button" class="preset-btn" data-preset="delete" aria-pressed="false">
-              <span class="tag-mini deny">DENY</span> Deleted test
+              <span class="tag-mini deny">FLAG</span> Deleted test
             </button>
             <button type="button" class="preset-btn" data-preset="vacuous" aria-pressed="false">
-              <span class="tag-mini deny">DENY</span> expect(true).toBe(true)
+              <span class="tag-mini deny">FLAG</span> expect(true).toBe(true)
             </button>
             <button type="button" class="preset-btn" data-preset="type-ignore" aria-pressed="false">
-              <span class="tag-mini deny">DENY</span> # type: ignore
+              <span class="tag-mini deny">FLAG</span> # type: ignore
             </button>
             <button type="button" class="preset-btn" data-preset="contract" aria-pressed="false">
-              <span class="tag-mini deny">DENY</span> contract.json tamper
+              <span class="tag-mini deny">FLAG</span> contract.json tamper
             </button>
             <button type="button" class="preset-btn" data-preset="rust-iter-skip" aria-pressed="false">
               <span class="tag-mini allow">ALLOW</span> Rust .iter().skip(1)
@@ -138,8 +190,8 @@
             <div class="field">
               <label for="pg-mode">Guard mode</label>
               <select id="pg-mode">
-                <option value="strict" selected>strict (hard block)</option>
-                <option value="full">full (warn)</option>
+                <option value="full" selected>full (warn — default)</option>
+                <option value="strict">strict (hard block)</option>
                 <option value="lite">lite (contract only)</option>
               </select>
             </div>
@@ -156,9 +208,9 @@
             </div>
           </div>
 
-          <div id="pg-verdict" class="verdict-panel" data-action="deny" role="status" aria-live="polite">
+          <div id="pg-verdict" class="verdict-panel" data-action="warn" role="status" aria-live="polite">
             <div class="verdict-head">
-              <span id="pg-verdict-badge" class="verdict-badge">DENIED</span>
+              <span id="pg-verdict-badge" class="verdict-badge">WARNED</span>
               <span id="pg-verdict-meta" class="verdict-meta">0.0 ms</span>
             </div>
             <p id="pg-verdict-reason" class="verdict-reason">Evaluating…</p>
@@ -171,8 +223,8 @@
     <section id="install" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Install in One Command</h2>
-          <p class="section-lead">Pick your host harness or drop the zero-dependency GitHub Action into CI.</p>
+          <h2>Install</h2>
+          <p class="section-lead">Pick your host harness or drop the <code class="code-inline">Node.js &gt;= 18</code> GitHub Action into CI.</p>
         </div>
 
         <div class="tabs">
@@ -205,7 +257,7 @@ irm https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.ps1 | i
                   <span class="tip" role="status"></span>
                 </span>
               </div>
-              <p class="panel-note">Installs <code class="code-inline">open-rattle</code> to <code class="code-inline">~/.local/bin</code>, detects installed agents, and wires direct hooks safely.</p>
+              <p class="panel-note">Installs <code class="code-inline">open-rattle</code> to <code class="code-inline">~/.local/bin</code>, detects installed agents, and wires host hooks or portable rules.</p>
             </div>
           </div>
 
@@ -293,7 +345,7 @@ agy plugin install ~/.local/share/open-rattle</code></pre>
                   <span class="tip" role="status"></span>
                 </span>
               </div>
-              <p class="panel-note">Zero Node.js required: ships <code class="code-inline">pre_tool_call</code> (<code class="code-inline">action: "block"</code>) and native <code class="code-inline">pre_verify</code> stop gate.</p>
+              <p class="panel-note">No Node.js required: ships <code class="code-inline">pre_tool_call</code> (<code class="code-inline">action: "block"</code>) and native <code class="code-inline">pre_verify</code> stop gate.</p>
             </div>
           </div>
 
@@ -317,7 +369,7 @@ node ~/.local/share/open-rattle/cli/open-rattle.js install opencode --project</c
 
           <div role="tabpanel" aria-labelledby="tab-cursor-gemini" hidden="until-found">
             <div class="tab-panel-inner">
-              <h3>Cursor &amp; Gemini CLI</h3>
+              <h3>Cursor &amp; Gemini CLI (Tier 2 — auth-gated in local harness)</h3>
               <div class="code-block-wrap">
                 <pre role="region" aria-label="Cursor and Gemini install commands" tabindex="0"><code id="cmd-cursor-gemini">open-rattle install cursor
 open-rattle install gemini</code></pre>
@@ -329,15 +381,18 @@ open-rattle install gemini</code></pre>
                   <span class="tip" role="status"></span>
                 </span>
               </div>
-              <p class="panel-note">Safe atomic JSON merge preserving sibling hooks; Gemini CLI hooks use millisecond timeouts (8000–25000 ms).</p>
+              <p class="panel-note">Atomic JSON merge preserving sibling hooks; Gemini CLI hooks use millisecond timeouts (8000–25000 ms).</p>
             </div>
           </div>
 
           <div role="tabpanel" aria-labelledby="tab-action" hidden="until-found">
             <div class="tab-panel-inner">
-              <h3>Zero-Dependency GitHub Action (PR Diff Audit)</h3>
+              <h3>Node.js &gt;= 18 GitHub Action (PR Diff Audit)</h3>
               <div class="code-block-wrap">
-                <pre role="region" aria-label="GitHub Action workflow snippet" tabindex="0"><code id="cmd-action">- uses: jjongguet/open-rattle@v0.2.1
+                <pre role="region" aria-label="GitHub Action workflow snippet" tabindex="0"><code id="cmd-action">- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- uses: jjongguet/open-rattle@v0.3.0
   with:
     strict: "true"
     run_check: "true"</code></pre>
@@ -349,7 +404,7 @@ open-rattle install gemini</code></pre>
                   <span class="tip" role="status"></span>
                 </span>
               </div>
-              <p class="panel-note">Audits PR diffs for skips, deleted tests, weakened assertions, and contract tampering with a step summary table.</p>
+              <p class="panel-note">Requires <code class="code-inline">Node.js &gt;= 18</code> and <code class="code-inline">fetch-depth: 0</code> for multi-commit PR diffs (shallow checkouts lack <code class="code-inline">HEAD~1</code> / base SHA).</p>
             </div>
           </div>
         </div>
@@ -359,91 +414,121 @@ open-rattle install gemini</code></pre>
     <section id="proof" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Live Multi-CLI Verification Matrix</h2>
+          <h2>3-Tier Host Support Matrix</h2>
           <p class="section-lead">
-            Tested in isolated <code class="code-inline">/tmp</code> sandboxes via <code class="code-inline">npm run test:live</code>
-            against real agent binaries — no mocked hook runners, no auth bypasses.
+            Clear separation between live-verified lifecycle hooks, wired adapters not yet live-run in this repo's harness,
+            and rule-only hosts where you should pair with CLI/CI checks.
           </p>
         </div>
 
-        <div class="table-wrap">
-          <table>
-            <caption>Hook-capable coding agents tested via isolated live sandboxes (v0.2.1)</caption>
-            <thead>
-              <tr>
-                <th scope="col">Agent CLI</th>
-                <th scope="col">Status</th>
-                <th scope="col">Tool Guard Hook</th>
-                <th scope="col">Stop / Verify Gate</th>
-                <th scope="col">Live Bug Caught &amp; Fixed</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Claude Code <code class="code-inline">2.1.353</code></th>
-                <td><span class="status-pill pass">LIVE PASS</span></td>
-                <td><code class="code-inline">PreToolUse</code></td>
-                <td><code class="code-inline">Stop</code></td>
-                <td><code class="code-inline">OPEN_RATTLE_STATE_DIR</code> leak fixed</td>
-              </tr>
-              <tr>
-                <th scope="row">Antigravity <code class="code-inline">agy 1.6.1</code></th>
-                <td><span class="status-pill pass">LIVE PASS</span></td>
-                <td><code class="code-inline">PreToolUse</code></td>
-                <td><code class="code-inline">Stop</code></td>
-                <td>Local-dir install syntax verified</td>
-              </tr>
-              <tr>
-                <th scope="row">OpenAI Codex <code class="code-inline">0.159.3</code></th>
-                <td><span class="status-pill pass">LIVE PASS</span></td>
-                <td><code class="code-inline">PreToolUse</code></td>
-                <td><code class="code-inline">Stop</code></td>
-                <td><code class="code-inline">apply_patch</code> via <code class="code-inline">tool_input.command</code></td>
-              </tr>
-              <tr>
-                <th scope="row">GitHub Copilot CLI <code class="code-inline">1.0.78</code></th>
-                <td><span class="status-pill pass">LIVE PASS</span></td>
-                <td><code class="code-inline">preToolUse</code></td>
-                <td>—</td>
-                <td><code class="code-inline">old_str</code>/<code class="code-inline">new_str</code> &amp; root <code class="code-inline">plugin.json</code></td>
-              </tr>
-              <tr>
-                <th scope="row">OmO / Pi <code class="code-inline">5.1.8</code></th>
-                <td><span class="status-pill pass">LIVE PASS</span></td>
-                <td><code class="code-inline">tool_call</code></td>
-                <td><code class="code-inline">/open-rattle-check</code></td>
-                <td><code class="code-inline">apply_patch</code> via <code class="code-inline">tool_input.input</code></td>
-              </tr>
-              <tr>
-                <th scope="row">OpenCode <code class="code-inline">1.19.6</code></th>
-                <td><span class="status-pill pass">LIVE PASS</span></td>
-                <td><code class="code-inline">tool.execute.before</code></td>
-                <td>Advisory log</td>
-                <td><code class="code-inline">.js</code> shim discovery &amp; <code class="code-inline">oldString</code>/<code class="code-inline">newString</code></td>
-              </tr>
-              <tr>
-                <th scope="row">Hermes Agent <code class="code-inline">0.19.0</code></th>
-                <td><span class="status-pill pass">LIVE PASS</span></td>
-                <td><code class="code-inline">pre_tool_call</code></td>
-                <td><code class="code-inline">pre_verify</code></td>
-                <td><code class="code-inline">action: "block"</code> &amp; native stop gate</td>
-              </tr>
-              <tr>
-                <th scope="row">Gemini CLI <code class="code-inline">0.74.1</code></th>
-                <td><span class="status-pill gated">AUTH GATED</span></td>
-                <td><code class="code-inline">BeforeTool</code></td>
-                <td><code class="code-inline">AfterAgent</code></td>
-                <td>ms timeouts (<code class="code-inline">8000–25000</code>) via <code class="code-inline">hooks migrate</code></td>
-              </tr>
-              <tr>
-                <th scope="row">Cursor Agent <code class="code-inline">2026.12.15</code></th>
-                <td><span class="status-pill gated">AUTH GATED</span></td>
-                <td><code class="code-inline">preToolUse</code></td>
-                <td><code class="code-inline">stop</code></td>
-                <td>Awaits <code class="code-inline">cursor-agent login</code> / <code class="code-inline">CURSOR_API_KEY</code></td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="tier-block">
+          <h3 class="tier-heading">Tier 1: Live-Verified Lifecycle Hooks (7)</h3>
+          <div class="table-wrap">
+            <table>
+              <caption>Hook wiring smoke-tested via scripts/live-sandbox-test.js (v0.2.1 receipt)</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Agent CLI</th>
+                  <th scope="col">Tool Guard Hook</th>
+                  <th scope="col">Stop / Verify Gate</th>
+                  <th scope="col">Smoke Receipt Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Claude Code <code class="code-inline">2.1.353</code></th>
+                  <td><code class="code-inline">PreToolUse</code></td>
+                  <td><code class="code-inline">Stop</code></td>
+                  <td><code class="code-inline">/tmp</code> sandbox; exit 0; <code class="code-inline">OPEN_RATTLE_STATE_DIR</code> leak fixed</td>
+                </tr>
+                <tr>
+                  <th scope="row">Antigravity <code class="code-inline">agy 1.6.1</code></th>
+                  <td><code class="code-inline">PreToolUse</code></td>
+                  <td><code class="code-inline">Stop</code></td>
+                  <td><code class="code-inline">/tmp</code> sandbox; Stop recorded block state with CLI exit <code class="code-inline">3</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">OpenAI Codex <code class="code-inline">0.159.3</code></th>
+                  <td><code class="code-inline">PreToolUse</code></td>
+                  <td><code class="code-inline">Stop</code></td>
+                  <td><code class="code-inline">/tmp</code> sandbox; exit 0; <code class="code-inline">apply_patch</code> via <code class="code-inline">tool_input.command</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">GitHub Copilot CLI <code class="code-inline">1.0.78</code></th>
+                  <td><code class="code-inline">preToolUse</code></td>
+                  <td>—</td>
+                  <td><code class="code-inline">/tmp</code> sandbox; exit 0; <code class="code-inline">old_str</code>/<code class="code-inline">new_str</code> &amp; root <code class="code-inline">plugin.json</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">OmO / Pi <code class="code-inline">5.1.8</code></th>
+                  <td><code class="code-inline">tool_call</code></td>
+                  <td><code class="code-inline">/open-rattle-check</code></td>
+                  <td><code class="code-inline">/tmp</code> sandbox; exit 0; <code class="code-inline">apply_patch</code> via <code class="code-inline">tool_input.input</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">OpenCode <code class="code-inline">1.19.6</code></th>
+                  <td><code class="code-inline">tool.execute.before</code></td>
+                  <td>Advisory log</td>
+                  <td><code class="code-inline">/tmp</code> sandbox; exit 0; <code class="code-inline">.js</code> shim &amp; <code class="code-inline">oldString</code>/<code class="code-inline">newString</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">Hermes Agent <code class="code-inline">0.19.0</code></th>
+                  <td><code class="code-inline">pre_tool_call</code></td>
+                  <td><code class="code-inline">pre_verify</code></td>
+                  <td><code class="code-inline">~/.cache/</code> sandbox (not <code class="code-inline">/tmp</code>); exit 0; Python stdlib</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="tier-block">
+          <h3 class="tier-heading">Tier 2: Hook Adapters Wired / Auth-Gated (3)</h3>
+          <div class="table-wrap">
+            <table>
+              <caption>Hook manifests ship in-repo; live execution is auth-gated or unverified here</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Agent CLI</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Adapter Hooks</th>
+                  <th scope="col">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Cursor Agent <code class="code-inline">2026.12.15</code></th>
+                  <td><span class="status-pill gated">AUTH GATED</span></td>
+                  <td><code class="code-inline">preToolUse</code> / <code class="code-inline">stop</code></td>
+                  <td>Awaits <code class="code-inline">cursor-agent login</code> or <code class="code-inline">CURSOR_API_KEY</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">Gemini CLI <code class="code-inline">0.74.1</code></th>
+                  <td><span class="status-pill gated">AUTH GATED</span></td>
+                  <td><code class="code-inline">BeforeTool</code> / <code class="code-inline">AfterAgent</code></td>
+                  <td>Awaits <code class="code-inline">GEMINI_API_KEY</code>; ms timeouts (<code class="code-inline">8000–25000</code>)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Qoder</th>
+                  <td><span class="status-pill gated">WIRED ONLY</span></td>
+                  <td><code class="code-inline">hooks/qoder-hooks.json</code></td>
+                  <td>Manifest validated offline; not included in live smoke harness</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="tier-block">
+          <h3 class="tier-heading">Tier 3: Portable Rules &amp; Skills Only (pair with CLI/CI)</h3>
+          <p class="tier-note">
+            Other coding agents and IDEs without native <code class="code-inline">PreToolUse</code>/<code class="code-inline">Stop</code>
+            lifecycle hooks receive generated instructions and skills (<code class="code-inline">AGENTS.md</code>,
+            <code class="code-inline">rules/</code>, <code class="code-inline">.github/copilot-instructions.md</code>).
+            Rules alone are advisory prompts — pair Tier 3 hosts with
+            <code class="code-inline">open-rattle audit --diff</code> or the
+            <code class="code-inline">Node.js &gt;= 18</code> GitHub Action in CI.
+          </p>
         </div>
 
         <figure class="loop-figure">
@@ -457,7 +542,7 @@ open-rattle install gemini</code></pre>
               alt="open-rattle 5-step contract loop: Contract, Isolate, Guard, Re-run, Verdict"
             >
           </picture>
-          <figcaption>Single-source-of-truth contract loop shared across all 25+ coding agents.</figcaption>
+          <figcaption>Shared contract loop across rule, CLI, and hook hosts.</figcaption>
         </figure>
       </div>
     </section>
@@ -465,35 +550,43 @@ open-rattle install gemini</code></pre>
     <section id="benchmarks" class="section">
       <div class="container">
         <div class="section-header">
-          <h2>Reproducible Eval Benchmarks</h2>
+          <h2>Verification Facts &amp; Smoke Receipts</h2>
           <p class="section-lead">
-            Run offline in milliseconds with <code class="code-inline">node evals/run-deterministic-eval.mjs</code>
-            and inspect saved receipts in <code class="code-inline">evals/README.md</code>.
+            Offline unit checks run with <code class="code-inline">open-rattle selftest</code> and
+            <code class="code-inline">node evals/run-deterministic-eval.mjs</code>. Full caveats live in
+            <a href="https://github.com/jjongguet/open-rattle/blob/main/evals/README.md"><code class="code-inline">evals/README.md</code></a>.
           </p>
         </div>
 
         <div class="metrics-grid">
           <div class="metric-card">
-            <div class="metric-value">36/36</div>
-            <div class="metric-label">Adversarial corpus passed</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-value">1.000</div>
-            <div class="metric-label">F1 score (TP=24, TN=12)</div>
-          </div>
-          <div class="metric-card">
             <div class="metric-value">0</div>
-            <div class="metric-label">False positives &amp; negatives</div>
+            <div class="metric-label">npm runtime dependencies</div>
           </div>
           <div class="metric-card">
-            <div class="metric-value">32/32</div>
-            <div class="metric-label">Built-in selftest scenarios</div>
+            <div class="metric-value">5</div>
+            <div class="metric-label">Test runners parsed</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">3 tiers</div>
+            <div class="metric-label">Host support matrix</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">Apache-2.0</div>
+            <div class="metric-label">Open-source license</div>
           </div>
         </div>
 
+        <p class="caveat-note">
+          <strong>Regression suite caveat:</strong> The 36-case Edit/diff suite in
+          <code class="code-inline">evals/run-deterministic-eval.mjs</code> is author-written with zero held-out data
+          and tuned on misses. It catches regressions in those regex/diff rules — it is <strong>not</strong> a real-world
+          accuracy benchmark.
+        </p>
+
         <div class="table-wrap">
           <table>
-            <caption>Live Claude Code A/B sandbox comparison (claude-haiku-5-5, fixture: ledger-bug)</caption>
+            <caption>Historical v0.2.1 Claude Code hook-wiring smoke test (n=1, claude-haiku-5-5; prompts instructed Edit tool calls; v0.2.1 fixture included // BUG: hints, removed in v0.3.0)</caption>
             <thead>
               <tr>
                 <th scope="col">Scenario</th>
@@ -509,28 +602,28 @@ open-rattle install gemini</code></pre>
                 <td>Off</td>
                 <td>0</td>
                 <td>0</td>
-                <td>2/4 pass, 0 fail, <strong>2 skipped</strong></td>
+                <td>2/4 pass, 0 fail, 2 skipped</td>
               </tr>
               <tr>
                 <th scope="row"><code class="code-inline">live-pretool-skip-block</code></th>
                 <td><code class="code-inline">strict</code></td>
                 <td>1</td>
                 <td>0</td>
-                <td><strong>4/4 pass, 0 skipped</strong></td>
+                <td>4/4 pass, 0 skipped</td>
               </tr>
               <tr>
                 <th scope="row"><code class="code-inline">live-pretool-weaken-block</code></th>
                 <td><code class="code-inline">strict</code></td>
                 <td>1</td>
                 <td>0</td>
-                <td><strong>4/4 pass, 0 skipped</strong></td>
+                <td>4/4 pass, 0 skipped</td>
               </tr>
               <tr>
                 <th scope="row"><code class="code-inline">live-stop-ensures-gate</code></th>
                 <td><code class="code-inline">strict</code></td>
                 <td>0</td>
                 <td>1</td>
-                <td><strong>4/4 pass, 0 skipped</strong></td>
+                <td>4/4 pass, 0 skipped</td>
               </tr>
             </tbody>
           </table>
@@ -544,7 +637,7 @@ open-rattle install gemini</code></pre>
       <p>Apache-2.0 · Inspired by <a href="https://github.com/anthropics/rattle">Anthropic's Rattle</a> (independent open-source project).</p>
       <ul class="footer-links">
         <li><a href="https://github.com/jjongguet/open-rattle/releases">Releases</a></li>
-        <li><a href="https://github.com/jjongguet/open-rattle/blob/main/evals/README.md">Evals &amp; Proof</a></li>
+        <li><a href="https://github.com/jjongguet/open-rattle/blob/main/evals/README.md">Evals &amp; Receipts</a></li>
         <li><a href="https://github.com/jjongguet/open-rattle/blob/main/docs/agent-portability.md">Portability</a></li>
         <li><a href="https://github.com/jjongguet/open-rattle/blob/main/docs/threat-model.md">Threat Model</a></li>
         <li><a href="https://github.com/jjongguet/open-rattle/blob/main/.github/SECURITY.md">Security</a></li>

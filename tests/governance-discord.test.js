@@ -7,7 +7,11 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const { evaluatePrGovernance, extractWorkflowRunPrCandidate } = require(path.join(ROOT, 'scripts', 'pr-governance.js'));
+const {
+  evaluatePrGovernance,
+  extractWorkflowRunPrCandidate,
+  resolvePullRequest,
+} = require(path.join(ROOT, 'scripts', 'pr-governance.js'));
 const {
   sanitizeDiscordText,
   buildEventEmbed,
@@ -175,7 +179,7 @@ test('discord-notify sanitizes mentions, maps all event embeds, filters noise, a
   assert.equal(truncated.length, 20);
   assert.equal(truncated.endsWith('...'), true);
 
-  // External PR review embed
+  // External PR review embed (respects optional ownerLogin)
   const extEmbed = buildEventEmbed('external_pr_review', {
     action: 'opened',
     pull_request: {
@@ -186,9 +190,25 @@ test('discord-notify sanitizes mentions, maps all event embeds, filters noise, a
       head: { ref: 'feat', repo: { full_name: 'alice/open-rattle' } },
     },
   });
-  assert.match(extEmbed.title, /External PR needs/);
+  assert.match(extEmbed.title, /External PR needs @\u200bjjongguet approval: #42/);
   assert.equal(extEmbed.footer.text, 'open-rattle · #product-logs-open-rattle');
   assert.deepEqual(buildWebhookPayload(extEmbed).allowed_mentions, { parse: [] });
+
+  const customOwnerEmbed = buildEventEmbed(
+    'external_pr_review',
+    {
+      action: 'opened',
+      pull_request: {
+        number: 43,
+        title: 'Custom owner',
+        user: { login: 'alice' },
+        head: { ref: 'feat', repo: { full_name: 'alice/repo' } },
+      },
+    },
+    'acme/repo',
+    { ownerLogin: 'octocat' }
+  );
+  assert.match(customOwnerEmbed.title, /External PR needs @\u200boctocat approval: #43/);
 
   // External PR approved embed
   const okEmbed = buildEventEmbed('external_pr_approved', {
@@ -197,13 +217,31 @@ test('discord-notify sanitizes mentions, maps all event embeds, filters noise, a
   });
   assert.match(okEmbed.title, /approved/);
 
-  // Merged PR emits embed; closed-unmerged returns null
-  const mergedEmbed = buildEventEmbed('pull_request_target', {
+  const customOkEmbed = buildEventEmbed(
+    'external_pr_approved',
+    {
+      pull_request: { number: 43, title: 'Custom owner', user: { login: 'alice' }, head: { repo: { full_name: 'alice/repo' } } },
+    },
+    'acme/repo',
+    { ownerLogin: 'octocat' }
+  );
+  assert.match(customOkEmbed.title, /approved by @\u200boctocat: #43/);
+  assert.equal(customOkEmbed.fields.find((f) => f.name === 'Approved By').value, 'octocat');
+
+  // Merged PR emits embed; closed-unmerged and dead pull_request_target return null
+  const mergedEmbed = buildEventEmbed('pull_request', {
     action: 'closed',
     pull_request: { number: 11, merged: true, title: 'Ship', user: { login: 'jjongguet' }, merge_commit_sha: '1234567890', changed_files: 2, additions: 10, deletions: 1 },
   });
   assert.match(mergedEmbed.title, /PR #11 merged/);
-  assert.equal(buildEventEmbed('pull_request_target', { action: 'closed', pull_request: { merged: false } }), null);
+  assert.equal(buildEventEmbed('pull_request', { action: 'closed', pull_request: { merged: false } }), null);
+  assert.equal(
+    buildEventEmbed('pull_request_target', {
+      action: 'closed',
+      pull_request: { number: 11, merged: true, title: 'Ship' },
+    }),
+    null
+  );
 
   // Push to main emits embed (with PR number parsed when squashed); non-main push returns null
   const pushPr = buildEventEmbed('push', {
@@ -288,6 +326,50 @@ test('discord-notify sanitizes mentions, maps all event embeds, filters noise, a
   );
   assert.equal(failRes.ok, false);
   assert.equal(failRes.status, 500);
+});
+
+test('resolvePullRequest paginates open PR lookup and ignores dead pull_request_target events', async () => {
+  const seenUrls = [];
+  const page1 = Array.from({ length: 100 }, (_, i) => ({
+    number: i + 1,
+    head: { sha: `sha-${i + 1}` },
+  }));
+  const page2 = [
+    { number: 101, head: { sha: HEAD_SHA } },
+  ];
+  const fetchImpl = async (url) => {
+    seenUrls.push(url);
+    const page = new URL(url).searchParams.get('page');
+    const body = page === '1' ? page1 : page === '2' ? page2 : [];
+    return {
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(body),
+    };
+  };
+
+  const found = await resolvePullRequest(
+    'https://api.github.com',
+    'jjongguet/open-rattle',
+    'workflow_run',
+    { workflow_run: { event: 'pull_request', head_sha: HEAD_SHA, pull_requests: [] } },
+    'fake-token',
+    { fetchImpl }
+  );
+  assert.equal(found.number, 101);
+  assert.equal(seenUrls.length, 2);
+  assert.match(seenUrls[0], /page=1$/);
+  assert.match(seenUrls[1], /page=2$/);
+
+  const ignored = await resolvePullRequest(
+    'https://api.github.com',
+    'jjongguet/open-rattle',
+    'pull_request_target',
+    { pull_request: { number: 5, head: { sha: HEAD_SHA } } },
+    'fake-token',
+    { fetchImpl }
+  );
+  assert.equal(ignored, null);
 });
 
 test('governance and Discord alert workflows parse cleanly and never check out untrusted PR head', () => {

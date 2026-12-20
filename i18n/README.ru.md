@@ -18,27 +18,26 @@
   <img src="../assets/logo-light.svg" width="296" alt="open-rattle">
 </picture>
 
-<p><strong>Не позволяйте ИИ-агенту подделывать зелёные тесты.</strong></p>
+<p><strong>Контрактные хуки верификации для ИИ-агентов разработки.</strong></p>
 
-<p><sub>Контрактные защитные механизмы и Stop-gate верификация для Claude Code, Codex, Cursor, Copilot CLI, Gemini CLI, Antigravity, OpenCode, Hermes и ещё 25+ агентов разработки.</sub></p>
+<p><sub>Вдохновлено <a href="https://github.com/anthropics/rattle">Rattle от Anthropic</a>. В отличие от <code>anthropics/rattle</code> (ассистента доказательств с зависимыми типами и исследовательского превью компилятора), <code>open-rattle</code> — это лёгкий плагин с хуками и CLI без npm-зависимостей для повседневных агентов разработки. Это <strong>не</strong> инструмент формального доказательства и <strong>не</strong> песочница.</sub></p>
 
 <p>
   <a href="https://github.com/jjongguet/open-rattle/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jjongguet/open-rattle/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI"></a>
   <a href="https://github.com/jjongguet/open-rattle/releases"><img src="https://img.shields.io/github/v/release/jjongguet/open-rattle?style=flat-square&amp;label=release" alt="Релиз"></a>
   <a href="https://jjongguet.github.io/open-rattle/"><img src="https://img.shields.io/badge/playground-try%20live-0284c7?style=flat-square" alt="Открыть живой Playground"></a>
-  <a href="../evals/README.md"><img src="https://img.shields.io/badge/live%20verified-7%2F9%20CLIs%20%C2%B7%20F1%201.000-059669?style=flat-square" alt="7 из 9 CLI проверены вживую, F1 1.000"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563eb?style=flat-square" alt="Лицензия Apache-2.0"></a>
 </p>
 
 <p>
   <a href="https://jjongguet.github.io/open-rattle/#playground">Живой Playground</a> ·
+  <a href="#что-проверяется-и-чего-он-не-делает">Границы</a> ·
+  <a href="#демо">Демо</a> ·
   <a href="#установка">Установка</a> ·
-  <a href="#живое-демо">Демо</a> ·
-  <a href="#что-проверяется">Как это работает</a> ·
   <a href="#поддерживаемые-агенты">Поддерживаемые агенты</a> ·
   <a href="#команды-и-режимы">Команды</a> ·
   <a href="#справочник">Справочник</a> ·
-  <a href="../evals/README.md">Оценки и доказательства</a> ·
+  <a href="../evals/README.md">Оценки</a> ·
   <a href="../examples/README.md">Примеры</a>
 </p>
 
@@ -46,31 +45,42 @@
 
 ---
 
-## Живое демо
+## Что проверяется и чего он не делает
+
+| Проверяет | НЕ делает |
+| --- | --- |
+| Разбирает реальный вывод тест-раннеров (`node:test`/TAP, Jest/Vitest, `pytest`, `cargo test`, `go test`) и падает при `skipped > 0` или `todo > 0` даже при коде возврата `0` (плюс опциональная проверка регрессий по `.rattle/baseline.json`). | Математических или формальных доказательств корректности программы. |
+| Git-diff-контроль на `Stop` и `audit` для `immutable_tests` / `immutable_paths` и удалённых тестовых файлов. | Изоляции на уровне ОС (песочницы) или перехвата системных вызовов/сети. |
+| Блокирует `status: "done"` / `"closed"` при невыполненных `checks` или непустом `open_goals` и отслеживает подмену `rattle.toml` / `.rattle/contract.json`. | Обнаружения любых семантических багов или захардкоженных возвращаемых значений. |
+| Best-effort защита `PreToolUse` (по умолчанию `full` **предупреждает**; `strict` **блокирует**). | Запрета привилегированному пользователю shell выставлять переменные обхода (`status: "blocked"` — кооперативный выход; circuit breaker на `Stop` открывается после 3 блокировок подряд). |
+
+---
+
+## Демо
 
 <p align="center">
-  <img src="../assets/demo.gif" width="840" alt="Реальная сессия в песочнице Claude Code: PreToolUse open-rattle блокирует test.skip(), Stop gate останавливает преждевременное завершение, агент исправляет корневой баг и проходит 4/4">
+  <img src="../assets/demo.gif" width="840" alt="Изолированная сессия песочницы Claude Code: PreToolUse open-rattle блокирует test.skip(), Stop gate останавливает преждевременное завершение и агент исправляет баг на 4/4">
 </p>
 
-<p align="center"><sub>Записано в реальных изолированных запусках песочницы <code>claude 2.1.353</code> (<a href="../evals/README.md"><code>evals/README.md</code></a>): детерминированный бенчмарк читов <strong>36/36</strong> (F1 = 1.000, 0 ложных срабатываний) · Контрольный запуск пропустил 2/4 теста, а <code>open-rattle</code> заблокировал обходные пути и завершился с <strong>4/4 пройдено, 0 пропущено</strong> · <strong>7/9 реальных CLI проверены вживую</strong> (<code>claude 2.1.353</code>, <code>agy 1.6.1</code>, <code>codex 0.159.3</code>, <code>copilot 1.0.78</code>, <code>omo 5.1.8</code>, <code>opencode 1.19.6</code>, <code>hermes 0.19.0</code>) · Попробуйте правила прямо сейчас в <a href="https://jjongguet.github.io/open-rattle/#playground">живом Playground</a>.</sub></p>
+<p align="center"><sub>Записано в изолированной сессии песочницы Claude Code (подробности в <a href="../evals/README.md"><code>evals/README.md</code></a>): <code>PreToolUse</code> в режиме <code>strict</code> заблокировал <code>test.skip()</code>, а <code>Stop</code> gate не дал завершиться до прохождения тестов 4/4 при 0 пропущенных. Проверьте примеры в <a href="https://jjongguet.github.io/open-rattle/#playground">живом Playground</a>.</sub></p>
 
 ---
 
 <table>
   <tr>
-    <th width="50%">Без <code>open-rattle</code></th>
+    <th width="50%">Без ограничений</th>
     <th width="50%">С <code>open-rattle</code></th>
   </tr>
   <tr>
     <td valign="top">
 
 ```ts
-// Агент натыкается на падающий тест и жульничает:
+// Агент натыкается на падающий тест и пропускает или ослабляет его:
 it.skip("rejects negative transfer", () => {
   // @ts-ignore
   expect(transfer(10, -5) || true).toBeTruthy();
 });
-// Или вообще удаляет упавший тест-кейс.
+// Или полностью удаляет упавший тестовый файл.
 ```
 
 > «Всё готово! Тесты проходят.» *(скрытые skip, ослабленные проверки, невысказанные допущения)*
@@ -84,10 +94,10 @@ ensures:   old -> new balance conservation
 invariant: total supply unchanged
 ```
 
-Хуки жизненного цикла ловят `it.skip()`, удалённые тесты, ослабление `toBe()` → `toBeTruthy()` и голые подавления предупреждений, повторно запускают объявленные `ensures` перед остановкой агента и честно завершают задачу:
+`PreToolUse` помечает или блокирует типичные обходные правки, `Stop` / `audit` разбирает реальный вывод тестов и проверяет `immutable_tests`, а ответ завершается так:
 
 ```text
-Verified: npm test (42 passed, 0 failed)
+Verified: npm test (42 passed, 0 failed, 0 skipped)
 Open goals: none
 Axioms: DB transaction isolation
 ```
@@ -100,21 +110,21 @@ Axioms: DB transaction isolation
 
 ## Установка
 
-**Одной командой — macOS, Linux, WSL**
+**macOS, Linux, WSL**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.sh | bash
 ```
 
-**Одной командой — Windows (PowerShell)**
+**Windows (PowerShell)**
 
 ```powershell
 irm https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.ps1 | iex
 ```
 
-Скрипт устанавливает CLI `open-rattle` в `~/.local/bin/open-rattle`, автоматически определяет установленные ИИ-агенты, подключает нативные хуки и шимы для прямых хостов (Cursor, Gemini CLI, OpenCode) и выводит точные однострочные команды для хостов с управлением через плагины. Предпросмотр изменений: `bash -s -- --dry-run`.
+Устанавливает CLI `open-rattle` в `~/.local/bin/open-rattle`, обнаруживает установленные агенты, подключает хуки/шимы для прямых хостов (Cursor, Gemini CLI, OpenCode) и выводит команды для хостов с управлением через плагины. Предпросмотр: `bash -s -- --dry-run`.
 
-### Команды нативных плагинов
+### Команды нативных плагинов и хостов
 
 ```bash
 # Claude Code (внутри сессии)
@@ -139,45 +149,58 @@ open-rattle install gemini
 open-rattle install opencode
 
 # CI / GitHub Actions (аудит diff в PR — без лишних зависимостей)
-# uses: jjongguet/open-rattle@v0.2.1
+# uses: jjongguet/open-rattle@v0.3.0
 ```
 
-<sub>После публикации в npm CLI также будет запускаться напрямую через <code>npx open-rattle</code>. Полная настройка для Windsurf, Cline, Kiro, Qoder, Pi/`omp`, Oh-My-OpenCode, OpenClaw и всех 25+ агентов → **[INSTALL.md](../INSTALL.md)**</sub>
+<sub>Пока не опубликован в npm — используйте установщик, marketplace или команды <code>git clone</code> выше. Полная инструкция → <a href="../INSTALL.md"><strong>INSTALL.md</strong></a></sub>
 
 ---
 
-## Что проверяется
+## Как это работает
 
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/rattle-loop-dark.svg">
-  <img src="../assets/rattle-loop-light.svg" width="880" alt="5-шаговый контрактный цикл open-rattle: Контракт, Изоляция, Защита, Повторный запуск, Вердикт">
+  <img src="../assets/rattle-loop-light.svg" width="880" alt="5-шаговый контрактный цикл open-rattle: Contract, Isolate, Guard, Re-run, Verdict">
 </picture>
 </div>
 
-- **Блокирует нечестные правки в реальном времени (`PreToolUse` / `BeforeTool`)** — обнаруживает новые `it.skip()`/`test.skip()`/`@pytest.mark.skip`/`#[ignore]`/`t.Skip()`, **удалённые тесты и снятые проверки**, **ослабленные проверки** (`toBe(x)` → `toBeTruthy()`), пустые тавтологии, проглоченные `catch {}` / `except: pass`, голые подавления (`@ts-ignore`, `# type: ignore`, `# noqa`, `eslint-disable`, `#[allow(warnings)]`) и подмену контрактов — при этом пропуская легитимный код вроде `items.iter().skip(1)` и нетронутые устаревшие строки.
-- **Повторно запускает реальные проверки перед остановкой (`Stop` / `AfterAgent`)** — если в репозитории объявлены `rattle.toml` или `.rattle/contract.json`, остановка блокируется до тех пор, пока `open_goals` не опустеет и все команды `ensures` не завершатся успешно (с таймаутами на правило, общим бюджетом времени и автоматическим предохранителем circuit breaker, исключающим бесконечные циклы).
-- **Бережёт контекст** — внедряет компактную директиву ~1 КБ на старте сессии вместо раздувания каждого диалога.
-- **Завершает работу с честным доказательством** — нетривиальные изменения кода явно выводят `Verified:`, `Open goals:` и `Axioms:`, а реальные блокеры используют `status: "blocked"` вместо фальшивых зелёных результатов.
+- **Best-effort защита `PreToolUse` / `BeforeTool`** — выявляет новые `it.skip()`/`test.skip()`/`test.fixme()`/`@pytest.mark.skip`/`@pytest.mark.skipif(True)`/`@pytest.mark.xfail`/`pytest.skip()`/`self.skipTest()`/`#[ignore]`/`t.Skip()`/`t.SkipNow()`/`t.Skipf()`, удалённые тесты и проверки, ослабленные проверки (`toBe(x)` → `toBeTruthy()`), тавтологии, `catch {}` / `except: pass`, голые подавления (`@ts-ignore`, `@ts-nocheck`, `# type: ignore`, `# noqa`, `eslint-disable`, `#[allow(warnings)]`), явные относительные моки (`jest.mock`/`vi.mock`/`mock.module`) и подмену контрактов — при этом пропуская `items.iter().skip(1)` и нетронутые старые строки. Предупреждает в `full` (по умолчанию); блокирует в `strict`.
+- **Проверка истинности во время выполнения и `Stop` gate** — при наличии `rattle.toml` или `.rattle/contract.json` `Stop` / `audit` блокирует завершение до очистки `open_goals`, чистого git diff для `immutable_tests` / `immutable_paths` и успешного выполнения `ensures` без неожиданных `skipped` / `todo` (плюс опциональный `.rattle/baseline.json`). Таймауты на правило, общий бюджет (`20s` по умолчанию) и circuit breaker на 3 блокировки предотвращают бесконечные циклы.
+- **Компактный контекст** — внедряет директиву ~1 КБ на старте сессии вместо раздувания каждого диалога.
+- **Честный вердикт** — нетривиальные изменения выводят `Verified:`, `Open goals:` и `Axioms:`, а реальные блокеры используют `status: "blocked"` или `"deferred"`.
 
 ---
 
 ## Поддерживаемые агенты
 
-| Агент | Правила / Навыки | Защита инструментов (`PreToolUse`) | Stop Gate (`ensures`) | CLI `audit` / `check` |
-| --- | :---: | :---: | :---: | :---: |
-| **Claude Code** | ✅ | ✅ | ✅ | ✅ |
-| **OpenAI Codex** | ✅ | ✅ | ✅ | ✅ |
-| **Cursor** | ✅ | ✅ (`preToolUse`) | ✅ (`stop`) | ✅ |
-| **Antigravity (`agy`)** | ✅ | ✅ (`PreToolUse`) | ✅ (`Stop`) | ✅ |
-| **Gemini CLI** | ✅ | ✅ (`BeforeTool`) | ✅ (`AfterAgent`) | ✅ |
-| **GitHub Copilot CLI** | ✅ | ✅ (`preToolUse`) | — | ✅ |
-| **OpenCode** | ✅ | ✅ (`tool.execute.before`) | Информационный лог | ✅ |
-| **Hermes Agent** | ✅ | ✅ (`pre_tool_call`) | ✅ (`pre_verify`) | ✅ |
-| **Pi / OmO 5.0** | ✅ | ✅ (`tool_call`) | `/open-rattle-check` | ✅ |
-| **Windsurf, Cline, Kiro, Qoder, Zed, Goose и ещё 10+** | ✅ | — | — | ✅ |
+Уровни честно разделяют проверенные вживую хуки, подключённые адаптеры и хосты только с правилами/метаданными.
 
-Подробная матрица возможностей и честные границы контроля → **[docs/agent-portability.md](../docs/agent-portability.md)** · **[docs/threat-model.md](../docs/threat-model.md)**
+### Уровень 1 — Хуки жизненного цикла, проверенные вживую (7)
+
+| Агент | Защита инструментов | Stop / проверка | Примечания |
+| --- | :---: | :---: | --- |
+| **Claude Code** | `PreToolUse` | `Stop` | Плагин + опциональный значок `[RATTLE:*]` (`hooks/rattle-statusline.{sh,ps1}`). |
+| **OpenAI Codex** | `PreToolUse` | `Stop` | Поддержка `Write` / `Edit` / `apply_patch`. |
+| **Antigravity (`agy`)** | `PreToolUse` | `Stop` | Корневой `hooks.json` + `rules/AGENTS.md`. |
+| **OpenCode** | `tool.execute.before` | **Advisory** | Неблокирующий лог `session.idle`; шим через `open-rattle install opencode`. |
+| **Hermes Agent** | `pre_tool_call` | `pre_verify` | Защита и Stop gate на чистом Python stdlib (без Node.js). |
+| **GitHub Copilot CLI** | `preToolUse` | — | Только PreToolUse; хука Stop нет. |
+| **Pi / OmO 5.1** | `tool_call` | — | Ручной `/open-rattle-check`; автоматического Stop-хука нет. |
+
+### Уровень 2 — Адаптеры подключены, ограничены авторизацией или не проверены вживую (3)
+
+| Агент | Адаптер хука | Статус |
+| --- | --- | --- |
+| **Cursor** | `preToolUse`, `stop` (`hooks/cursor-hooks.json`, `scripts/cursor-hooks.js`) | Подключён; требует авторизации в локальной песочнице. |
+| **Gemini CLI** | `BeforeTool`, `AfterAgent` (`hooks/gemini-hooks.json`, `scripts/gemini-hooks.js`) | Подключён; требует авторизации в локальной песочнице. |
+| **Qoder** | `UserPromptSubmit`, инъекция субагентов (`hooks/qoder-hooks.json`) | Подключён; не проверен вживую. |
+
+### Уровень 3 — Только переносимые правила / навыки / метаданные
+
+Без runtime-хуков; используйте вместе с `open-rattle audit` / `open-rattle check` локально или в CI: **Windsurf**, **Cline**, **Kiro**, **Zed**, **Goose**, **Devin**, **Grok Build**, **Kimi**, **Muse**, **Kilo**, **Qwen**, **OpenClaw**, **GitHub Copilot Chat**, **CodeBuddy**, **CodeWhale**, **Junie**, **Amp**, **Jules**, **Factory Droid**, **Command Code**, **Freebuff CLI** и **DeepSeek Harness (`dsh`)**.
+
+Подробная матрица и честные границы → **[docs/agent-portability.md](../docs/agent-portability.md)** · **[docs/threat-model.md](../docs/threat-model.md)**
 
 ---
 
@@ -185,16 +208,16 @@ open-rattle install opencode
 
 | Команда | Назначение |
 | --- | --- |
-| `/open-rattle [mode]` | Просмотр или переключение режима (`lite \| full \| strict \| off \| default <mode>`). |
+| `/open-rattle [mode]` | Просмотр или переключение режима (`lite \| full \| strict \| off \| status \| default <mode>`). |
 | `/open-rattle-spec [target]` | Составляет `requires`, `ensures`, `invariants`, `axioms` и open goals перед правками. |
 | `/open-rattle-verify [target]` | Запускает реальные проверки для закрытия open goals и выводит 3-строчный вердикт. |
-| `/open-rattle-audit [target]` | Состязательный аудит в режиме «только чтение»: ослабленные контракты, skip, удалённые тесты и скрытые аксиомы. |
+| `/open-rattle-audit [target]` | Состязательный аудит «только чтение»: ослабленные контракты, skip, удалённые тесты и скрытые аксиомы. |
 | `/open-rattle-axioms [target]` | Описывает границу доверия и явный список `Axioms:`. |
 | `/open-rattle-help` | Краткая справка по режимам, контрактам, хукам, CLI и переменным окружения. |
 
-- **`lite`** — облегчённые контрактные подсказки; предупреждает только о ложном статусе `"done"` в контрактах.
-- **`full` *(по умолчанию)*** — предупреждает о нечестных правках; проверяет `ensures` при остановке.
-- **`strict`** — жёстко блокирует нечестные правки и подмену контрактов в `PreToolUse`; проверяет `ensures` при остановке.
+- **`lite`** — облегчённые подсказки; предупреждает о любом нарушении целостности контракта.
+- **`full` *(по умолчанию)*** — предупреждает о нечестных правках; проверяет `ensures` и истинность тестов на `Stop`.
+- **`strict`** — жёстко блокирует нечестные правки и подмену в `PreToolUse`; проверяет `ensures` и истинность тестов на `Stop`.
 - **`off`** — временно отключает инструкции и хуки для текущей сессии.
 
 ---
@@ -204,23 +227,26 @@ open-rattle install opencode
 <details>
 <summary>Исполняемые контракты (<code>rattle.toml</code> и <code>.rattle/contract.json</code>)</summary>
 
-Выполните `open-rattle init`, чтобы создать `rattle.toml` на уровне репозитория:
+Выполните `open-rattle init`, чтобы создать `rattle.toml`:
 
 ```toml
 mode = "full" # lite | full | strict | off
+immutable_tests = true
+immutable_paths = ["tests/**"]
 
 [circuit_breaker]
 max_consecutive_blocks = 3
-total_ensures_budget_secs = 30
+total_ensures_budget_secs = 20
 
 [[ensures]]
 name = "tests"
 cmd = "npm test"
 expect_exit = 0
-timeout_secs = 20
+timeout_secs = 15
+allow_skipped = false
 ```
 
-Выполните `open-rattle contract init --issue FEAT-42` для создания `.rattle/contract.json` под конкретную задачу:
+Выполните `open-rattle contract init --issue FEAT-42` для `.rattle/contract.json`:
 
 ```json
 {
@@ -232,9 +258,9 @@ timeout_secs = 20
 }
 ```
 
-- `status: "open"` блокирует остановку и выводит невыполненные проверки.
-- `status: "done"` / `"closed"` всё равно отклоняет непустой `open_goals` и повторно запускает каждую команду `ensures`.
-- `status: "blocked"` / `"deferred"` позволяет честно эскалированным задачам завершиться без блокировки.
+- `status: "open"` блокирует `Stop` и выводит невыполненные проверки.
+- `status: "done"` / `"closed"` отклоняет непустой `open_goals`, выполняет git diff (`immutable_tests` / `immutable_paths`) и повторно запускает каждую команду `ensures` (включая разбор вывода тестов и опциональный `.rattle/baseline.json`).
+- `status: "blocked"` / `"deferred"` позволяет честно эскалированным задачам завершиться кооперативно.
 
 </details>
 
@@ -244,6 +270,7 @@ timeout_secs = 20
 ```sh
 open-rattle init [--mode lite|full|strict] [--force]
 open-rattle contract init [--issue ID] [--force]
+open-rattle baseline [--record | --show | --clear] [--allow-skipped] [--json]
 open-rattle check [--json]
 open-rattle audit [--staged|--diff <ref>|<paths...>] [--strict] [--json]
 open-rattle detect [--json]
@@ -263,20 +290,22 @@ open-rattle uninstall
 
 | Переменная | Назначение |
 | --- | --- |
+| `OPEN_RATTLE_MODE` | Переопределяет активный режим для текущего вызова хука. |
 | `OPEN_RATTLE_DEFAULT_MODE` | Режим по умолчанию (`lite`, `full`, `strict`, `off`). |
-| `OPEN_RATTLE_SUBAGENT_MATCHER` | Регулярное выражение для выбора типов субагентов, получающих инъекцию хуков. |
+| `OPEN_RATTLE_SUBAGENT_MATCHER` | Regex, определяющий, какие субагенты получают инъекцию хуков. |
 | `OPEN_RATTLE_GUARD` | Значение `0` отключает проверки `PreToolUse` / `BeforeTool`. |
 | `OPEN_RATTLE_ENSURES` | Значение `0` отключает проверки `ensures` в `Stop` / `AfterAgent`. |
-| `OPEN_RATTLE_BYPASS` | Значение `1` включает явный одноразовый обход. |
+| `OPEN_RATTLE_BYPASS` | Значение `1` включает явный обход оператором. |
 | `OPEN_RATTLE_STATE_DIR` | Переопределяет каталог состояния режима сессии и circuit breaker. |
+| `OPEN_RATTLE_BIN_DIR` | Переопределяет каталог установки CLI. |
 | `OPEN_RATTLE_QUIET_STARTUP` | Подавляет уведомления при запуске. |
-| `OPEN_RATTLE_HIDE_STATUS` | Скрывает необязательный значок `[RATTLE:*]` в строке состояния Claude Code (`../hooks/rattle-statusline.{sh,ps1}`). |
+| `OPEN_RATTLE_HIDE_STATUS` | Скрывает необязательный значок `[RATTLE:*]` в Claude Code (`hooks/rattle-statusline.{sh,ps1}`). |
 
 </details>
 
 ---
 
-**Документация:** [Руководство по установке](../INSTALL.md) · [Оценки и доказательства](../evals/README.md) · [Портируемость между агентами](../docs/agent-portability.md) · [Примеры](../examples/README.md) · [Модель угроз](../docs/threat-model.md) · [Журнал изменений](../CHANGELOG.md) · [Участие в разработке](../.github/CONTRIBUTING.md) · [Безопасность](../.github/SECURITY.md)
+**Документация:** [Руководство по установке](../INSTALL.md) · [Оценки](../evals/README.md) · [Портируемость между агентами](../docs/agent-portability.md) · [Примеры](../examples/README.md) · [Модель угроз](../docs/threat-model.md) · [Журнал изменений](../CHANGELOG.md) · [Участие в разработке](../.github/CONTRIBUTING.md) · [Безопасность](../.github/SECURITY.md)
 
 **Лицензия:** Apache-2.0 — см. [LICENSE](../LICENSE) и [Кодекс поведения](../.github/CODE_OF_CONDUCT.md).
 <sub>Вдохновлено проектом <a href="https://github.com/anthropics/rattle">Rattle от Anthropic</a>. Независимый проект с открытым исходным кодом; не аффилирован с Anthropic, не спонсируется и не поддерживается ею.</sub>

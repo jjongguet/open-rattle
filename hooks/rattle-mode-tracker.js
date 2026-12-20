@@ -11,6 +11,7 @@ const {
   isCodex,
   isQoder,
   isCursor,
+  isGemini,
   setMode,
   clearMode,
   readMode,
@@ -46,6 +47,7 @@ readStdinWithFallback(1000, (raw) => {
         ? data.user_prompt
         : '';
   const cwd = typeof data.cwd === 'string' && data.cwd ? data.cwd : process.cwd();
+  const eventName = isGemini ? 'BeforeAgent' : 'UserPromptSubmit';
   const trimmed = prompt.trim();
 
   if (!trimmed) {
@@ -56,7 +58,7 @@ readStdinWithFallback(1000, (raw) => {
         return;
       }
       setMode(def);
-      writeHookOutput('UserPromptSubmit', def, getRattleInstructions(def, cwd));
+      writeHookOutput(eventName, def, getRattleInstructions(def, cwd));
     }
     return;
   }
@@ -64,7 +66,7 @@ readStdinWithFallback(1000, (raw) => {
   // Standalone deactivation: "stop open-rattle", "stop rattle", "normal mode"
   if (isDeactivationCommand(trimmed)) {
     clearMode();
-    writeHookOutput('UserPromptSubmit', 'off', 'OPEN-RATTLE MODE OFF');
+    writeHookOutput(eventName, 'off', 'OPEN-RATTLE MODE OFF');
     return;
   }
 
@@ -78,7 +80,7 @@ readStdinWithFallback(1000, (raw) => {
         return;
       }
       setMode(def);
-      writeHookOutput('UserPromptSubmit', def, getRattleInstructions(def, cwd));
+      writeHookOutput(eventName, def, getRattleInstructions(def, cwd));
     }
     return;
   }
@@ -86,13 +88,13 @@ readStdinWithFallback(1000, (raw) => {
   if (isCursor) {
     const rule = cursorRulePath(process.env, cwd);
     if (rule) {
-      writeHookOutput('UserPromptSubmit', readMode() || 'off', cursorRuleNotice(rule));
+      writeHookOutput(eventName, readMode() || 'off', cursorRuleNotice(rule));
       return;
     }
   }
 
   const wasUninitializedQoder = isQoder && !readMode();
-  const shouldIncludeInstructions = isCodex || isCursor || wasUninitializedQoder;
+  const shouldIncludeInstructions = isCodex || isCursor || isGemini || wasUninitializedQoder;
   const arg = (match[1] || '').trim().toLowerCase();
 
   // Bare /open-rattle
@@ -102,12 +104,12 @@ readStdinWithFallback(1000, (raw) => {
       const next = getDefaultMode();
       if (next === 'off') {
         clearMode();
-        writeHookOutput('UserPromptSubmit', 'off', 'OPEN-RATTLE MODE OFF');
+        writeHookOutput(eventName, 'off', 'OPEN-RATTLE MODE OFF');
         return;
       }
       setMode(next);
       writeHookOutput(
-        'UserPromptSubmit',
+        eventName,
         next,
         maybeAppendInstructions(
           `OPEN-RATTLE MODE ACTIVE — level: ${next}`,
@@ -119,7 +121,7 @@ readStdinWithFallback(1000, (raw) => {
       return;
     }
     writeHookOutput(
-      'UserPromptSubmit',
+      eventName,
       current,
       maybeAppendInstructions(
         `OPEN-RATTLE MODE ACTIVE — level: ${current}`,
@@ -138,7 +140,7 @@ readStdinWithFallback(1000, (raw) => {
       const currentDefault = getDefaultMode();
       const activeMode = readMode() || currentDefault;
       writeHookOutput(
-        'UserPromptSubmit',
+        eventName,
         activeMode,
         maybeAppendInstructions(
           `OPEN-RATTLE DEFAULT MODE — level: ${currentDefault}`,
@@ -153,7 +155,7 @@ readStdinWithFallback(1000, (raw) => {
     const normalized = normalizeMode(target);
     if (!normalized) {
       writeHookOutput(
-        'UserPromptSubmit',
+        eventName,
         readMode() || 'off',
         `Unknown open-rattle default mode "${target}". Expected: ${RUNTIME_MODES.join(' | ')}.`
       );
@@ -165,7 +167,7 @@ readStdinWithFallback(1000, (raw) => {
     } catch (err) {
       const code = err && err.code ? ` (${err.code})` : '';
       writeHookOutput(
-        'UserPromptSubmit',
+        eventName,
         readMode() || 'off',
         `Failed to save open-rattle default mode${code}: ${err ? err.message : 'unknown error'}`
       );
@@ -174,12 +176,12 @@ readStdinWithFallback(1000, (raw) => {
 
     if (normalized === 'off') {
       clearMode();
-      writeHookOutput('UserPromptSubmit', 'off', 'OPEN-RATTLE DEFAULT MODE SET — level: off');
+      writeHookOutput(eventName, 'off', 'OPEN-RATTLE DEFAULT MODE SET — level: off');
       return;
     }
     setMode(normalized);
     writeHookOutput(
-      'UserPromptSubmit',
+      eventName,
       normalized,
       maybeAppendInstructions(
         `OPEN-RATTLE DEFAULT MODE SET — level: ${normalized}`,
@@ -196,12 +198,12 @@ readStdinWithFallback(1000, (raw) => {
   if (nextMode) {
     if (nextMode === 'off') {
       clearMode();
-      writeHookOutput('UserPromptSubmit', 'off', 'OPEN-RATTLE MODE OFF');
+      writeHookOutput(eventName, 'off', 'OPEN-RATTLE MODE OFF');
       return;
     }
     setMode(nextMode);
     writeHookOutput(
-      'UserPromptSubmit',
+      eventName,
       nextMode,
       maybeAppendInstructions(
         `OPEN-RATTLE MODE ACTIVE — level: ${nextMode}`,
@@ -215,7 +217,7 @@ readStdinWithFallback(1000, (raw) => {
 
   // Unknown sub-argument
   writeHookOutput(
-    'UserPromptSubmit',
+    eventName,
     readMode() || 'off',
     `Unknown open-rattle argument "${arg}". Usage: /open-rattle [lite|full|strict|off|default <mode>].`
   );

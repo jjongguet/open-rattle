@@ -1,41 +1,43 @@
 # Installing open-rattle
 
-`open-rattle` (`0.2.1`) ships rules, skills, and slash commands for 25+ coding agents, native lifecycle hooks for 8 agents, and a standalone CLI (`detect`, `install`, `audit`, `check`, `selftest`).
+`open-rattle` (`0.3.0`) ships portable rules, skills, and slash commands alongside lifecycle-hook adapters (7 live-verified Tier 1 hosts, 3 wired Tier 2 hosts) and a zero-npm-dependency CLI (`init`, `contract init`, `baseline`, `check`, `audit`, `detect`, `install`, `selftest`, `doctor`).
 
-> Not affiliated with, sponsored by, or endorsed by Anthropic. Apache-2.0 licensed. See [README.md](./README.md) · [한국어](./i18n/README.ko.md) · [Agent Portability Matrix](./docs/agent-portability.md) · [Examples](./examples/README.md) · [Threat Model](./docs/threat-model.md).
+> Inspired by [Anthropic's Rattle](https://github.com/anthropics/rattle). Unlike `anthropics/rattle` (a dependently-typed proof assistant & compiler research preview), `open-rattle` is a lightweight hook/CLI plugin for everyday coding agents — **not** a formal proof checker and **not** a sandbox. Independent Apache-2.0 project; not affiliated with, sponsored by, or endorsed by Anthropic.
+>
+> See [README.md](./README.md) · [한국어](./i18n/README.ko.md) · [Agent Portability Matrix](./docs/agent-portability.md) · [Examples](./examples/README.md) · [Threat Model](./docs/threat-model.md).
 
 ## Contents
 
 - [Day-1 Quickstart (Detect & Install)](#day-1-quickstart-detect--install)
-- [Plugin & Hook Hosts](#plugin--hook-hosts)
+- [Tier 1 — Live-Verified Hook Hosts (7)](#tier-1--live-verified-hook-hosts-7)
   - [Claude Code & CodeBuddy](#claude-code--codebuddy)
   - [Claude Code Statusline Badge](#claude-code-statusline-badge)
   - [OpenAI Codex (CLI & Desktop)](#openai-codex-cli--desktop)
+  - [Antigravity CLI (`agy`) & Antigravity IDE](#antigravity-cli-agy--antigravity-ide)
   - [OpenCode (V2 & V1) & Kilo Code](#opencode-v2--v1--kilo-code)
-  - [Oh-My-OpenCode (OmO)](#oh-my-opencode-omo)
+  - [Oh-My-OpenCode (OmO 5.1) & Pi / `omp`](#oh-my-opencode-omo-51--pi--omp)
   - [Hermes Agent](#hermes-agent)
   - [GitHub Copilot CLI](#github-copilot-cli)
+- [Tier 2 — Wired Hook Adapters (Auth-Gated / Unverified Live)](#tier-2--wired-hook-adapters-auth-gated--unverified-live)
   - [Cursor (Marketplace, hooks & rule-only)](#cursor-marketplace-hooks--rule-only)
-  - [Antigravity CLI (`agy`) & Antigravity IDE](#antigravity-cli-agy--antigravity-ide)
-  - [Muse Code](#muse-code)
-  - [Pi agent harness](#pi-agent-harness)
-  - [Oh My Pi (`omp`)](#oh-my-pi-omp)
-  - [Kimi Code](#kimi-code)
   - [Gemini CLI & Qwen Code](#gemini-cli--qwen-code)
   - [Qoder (plugin + rule-only)](#qoder-plugin--rule-only)
+- [Tier 3 — Portable Rules, Skills & Metadata Only](#tier-3--portable-rules-skills--metadata-only)
+  - [Muse Code](#muse-code)
+  - [Kimi Code](#kimi-code)
   - [Devin CLI](#devin-cli)
   - [OpenClaw](#openclaw)
   - [Grok Build](#grok-build)
   - [Goose](#goose)
   - [Skills CLI (Universal)](#skills-cli-universal)
-- [Instruction & Rule-File Agents](#instruction--rule-file-agents)
+  - [Instruction & Rule-File Agents](#instruction--rule-file-agents)
 - [CLI Setup & Daily Commands](#cli-setup--daily-commands)
 - [Settings & Environment Variables](#settings--environment-variables)
 - [Uninstall](#uninstall)
 
 ## Day-1 Quickstart (Detect & Install)
 
-Install the CLI and auto-wire detected direct hosts (Cursor, Gemini CLI, OpenCode) in one line:
+Install the CLI and wire detected direct hosts (Cursor, Gemini CLI, OpenCode) in one line:
 
 ```sh
 # macOS / Linux / WSL
@@ -49,7 +51,7 @@ irm https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.ps1 | i
 Then run:
 
 ```sh
-# 1. Verify the 32-scenario anti-cheat & contract harness in <1s
+# 1. Verify the 40-scenario anti-cheat & contract harness in <1s
 open-rattle selftest
 
 # 2. Auto-detect installed coding agents on this machine
@@ -59,13 +61,13 @@ open-rattle detect
 open-rattle install --all
 ```
 
-> **npm availability:** `npx open-rattle` and `opencode plugin add open-rattle` work immediately once `open-rattle` is published on npm. Today, the `curl ... | bash` one-liner (or PowerShell `irm ... | iex`), marketplace, and local-clone commands shown throughout this guide work out of the box.
+> **Package availability:** `open-rattle` is **not yet published on npm**. Use the `curl ... | bash` / `irm ... | iex` installer, marketplace commands, or `git clone` commands below.
 
-## Plugin & Hook Hosts
+## Tier 1 — Live-Verified Hook Hosts (7)
 
 ### Claude Code & CodeBuddy
 
-**Claude Code (Day-1 marketplace plugin + hooks):**
+**Claude Code (marketplace plugin + `PreToolUse` / `Stop` hooks):**
 
 ```text
 /plugin marketplace add jjongguet/open-rattle
@@ -74,9 +76,9 @@ open-rattle install --all
 
 Registers `.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, and [`AGENTS.md`](./AGENTS.md).
 
-**CodeBuddy:**
+**CodeBuddy (Tier 3 metadata mirror):**
 
-CodeBuddy shares the Claude-compatible layout. Copy or link `.claude-plugin/`, `skills/`, `commands/`, and `hooks/claude-codex-hooks.json` into your project or CodeBuddy plugin directory, or drop `AGENTS.md` at the repo root.
+CodeBuddy shares the Claude-compatible layout. Copy or link `.claude-plugin/`, `skills/`, and `commands/` into your project or CodeBuddy plugin directory, or drop `AGENTS.md` at the repo root. Hook execution is not live-verified on CodeBuddy.
 
 ### Claude Code Statusline Badge
 
@@ -89,7 +91,7 @@ Point your Claude Code `statusLine` command in `~/.claude/settings.json` at the 
 
 ### OpenAI Codex (CLI & Desktop)
 
-**Day-1 marketplace & plugin install:**
+**Marketplace & plugin install (`PreToolUse` / `Stop` hooks):**
 
 ```sh
 codex plugin marketplace add jjongguet/open-rattle
@@ -104,9 +106,28 @@ Uses `.codex-plugin/`, `.agents/plugins/marketplace.json`, `hooks/claude-codex-h
 2. Copy `skills/` into `.agents/skills/` (or `~/.codex/skills/`).
 3. Merge `hooks/claude-codex-hooks.json` into your Codex hooks configuration if lifecycle hooks are enabled.
 
+### Antigravity CLI (`agy`) & Antigravity IDE
+
+**Plugin install (`SessionStart`, `PreToolUse`, `Stop` hooks):**
+
+```sh
+git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle && agy plugin install ~/.local/share/open-rattle
+# Or, if you already installed with install.sh:
+agy plugin install ~/.local/share/open-rattle
+```
+
+Uses `.antigravity-plugin/plugin.json`, root `hooks.json` (`SessionStart`, `PreToolUse`, `Stop`), `rules/AGENTS.md`, `adapters/rules/antigravity/open-rattle.md`, and `skills/`.
+
+**Manual / workspace-only:**
+
+1. Copy `adapters/rules/antigravity/open-rattle.md` into your repo's `.agents/rules/open-rattle.md` path (or keep `AGENTS.md` at repo root).
+2. Install skills via `npx skills add jjongguet/open-rattle`.
+
+Both Antigravity CLI (`agy`) and Antigravity IDE automatically discover `.agents/rules/` and the installed skills.
+
 ### OpenCode (V2 & V1) & Kilo Code
 
-**OpenCode (Day-1 local/git install — works before npm publish):**
+**OpenCode (local/git install — `tool.execute.before` guard + advisory `session.idle`):**
 
 ```sh
 git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
@@ -127,28 +148,29 @@ Alternatively, reference `.opencode/plugins/open-rattle.mjs` directly in your `o
 - **OpenCode V2:** Point your OpenCode V2 config at `.opencode/` (plugin, commands, and skills) or run `node cli/open-rattle.js install opencode --project` from your clone.
 - **OpenCode V1:** Run `node cli/open-rattle.js install opencode` (global) or `node cli/open-rattle.js install opencode --project` (project) from your clone, and add `AGENTS.md` + `skills/` to your repo.
 
-The plugin registers `tool.execute.before` (`patch`/`patchText` guard) and a non-blocking advisory `session.idle` contract check alongside context/compaction guidance.
+The plugin registers `tool.execute.before` (`edit` `oldString`/`newString`, `patch`/`patchText` guard) and a **non-blocking advisory** `session.idle` contract check alongside context/compaction guidance.
 
-**OpenCode via npm *(once `open-rattle` is published on npm)*:**
-
-```sh
-opencode plugin add open-rattle
-```
-
-**Kilo Code:**
+**Kilo Code (Tier 3 rules/skills):**
 
 Kilo Code supports `AGENTS.md` and OpenCode-compatible rule/skill layouts. Copy `AGENTS.md` to your project root and optionally copy `.opencode/` or `skills/` into your Kilo Code config directory.
 
-### Oh-My-OpenCode (OmO)
+### Oh-My-OpenCode (OmO 5.1) & Pi / `omp`
 
-`open-rattle` supports both Oh-My-OpenCode architectures:
+`open-rattle` provides `tool_call` guarding plus the manual `/open-rattle-check` command (no automatic Stop hook):
 
-- **OmO 5.0 (Pi extension):** Clone the repository and register `pi-extension/` in your OmO 5.0 extensions config (or launch via the Pi extension loader pointing at `pi-extension/index.js`). Pair with `AGENTS.md` and `skills/`.
-- **OpenCode edition / `oh-my-opencode-slim`:** Clone the repo and run `node cli/open-rattle.js install opencode` (or `--project`) to write the marked ESM re-export shim pointing at `.opencode/plugins/open-rattle.mjs`, alongside `skills/` and `AGENTS.md`.
+- **OmO 5.1 / Pi agent harness:** Clone the repository and register `pi-extension/` (or pass `--extension`):
+
+```sh
+git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
+pi --extension ~/.local/share/open-rattle/pi-extension
+```
+
+- **Oh My Pi (`omp`):** Add `pi-extension/` to your `omp` extensions config and pair with `AGENTS.md` and `skills/`.
+- **OpenCode edition / `oh-my-opencode-slim`:** Run `node cli/open-rattle.js install opencode` (or `--project`) from your clone to write the marked ESM re-export shim pointing at `.opencode/plugins/open-rattle.mjs`.
 
 ### Hermes Agent
 
-**Day-1 plugin CLI install:**
+**Plugin CLI install (`pre_tool_call` guard + `pre_verify` stop gate):**
 
 ```sh
 hermes plugins install jjongguet/open-rattle --enable
@@ -162,7 +184,7 @@ Hermes Agent discovers both the root `plugin.yaml` + `__init__.py` entry point a
 git clone https://github.com/jjongguet/open-rattle ~/.hermes/plugins/open-rattle
 ```
 
-Enable `open-rattle` in your Hermes config. `skills/` and `AGENTS.md` are shared directly, and both the pure Python stdlib `pre_tool_call` guard and the native `pre_verify` stop/verification gate work without Node.js.
+Enable `open-rattle` in your Hermes config. `skills/` and `AGENTS.md` are shared directly, and both the pure Python stdlib `pre_tool_call` guard and the native `pre_verify` stop/verification gate run without Node.js.
 
 ### GitHub Copilot CLI
 
@@ -170,9 +192,13 @@ Enable `open-rattle` in your Hermes config. `skills/` and `AGENTS.md` are shared
 copilot plugin install jjongguet/open-rattle
 ```
 
-Uses `.github/plugin/`, `hooks/copilot-hooks.json`, `commands/`, and `skills/`. For instruction-only fallback, copy `.github/copilot-instructions.md` into the target repo.
+Uses `.github/plugin/`, `hooks/copilot-hooks.json`, `commands/`, and `skills/`. Copilot CLI enforces `preToolUse` only (no Stop hook). For instruction-only fallback, copy `.github/copilot-instructions.md` into the target repo.
+
+## Tier 2 — Wired Hook Adapters (Auth-Gated / Unverified Live)
 
 ### Cursor (Marketplace, hooks & rule-only)
+
+Hook adapter is wired (`preToolUse` and `stop` via `hooks/cursor-hooks.json`), but auth-gated in local automated sandbox runs.
 
 **Cursor Marketplace (native relative hooks):**
 
@@ -202,47 +228,43 @@ mkdir -p .cursor/rules
 cp /path/to/open-rattle/adapters/rules/cursor/open-rattle.mdc .cursor/rules/open-rattle.mdc
 ```
 
-### Antigravity CLI (`agy`) & Antigravity IDE
+### Gemini CLI & Qwen Code
+
+**Gemini CLI (hook adapter wired; auth-gated in local sandbox runs):**
+
+```sh
+gemini extensions install https://github.com/jjongguet/open-rattle
+# Wire BeforeTool / AfterAgent lifecycle hooks:
+open-rattle install gemini
+```
+
+Uses `gemini-extension.json`, `hooks/gemini-hooks.json` (millisecond timeouts: `8000–25000`, includes `BeforeAgent` and `SubagentStart`), `scripts/gemini-hooks.js`, `commands/`, `skills/`, and [`AGENTS.md`](./AGENTS.md).
+
+> **Note:** `open-rattle` intentionally does **not** ship `hooks/hooks.json`, because Gemini CLI auto-discovers `hooks/hooks.json` inside extensions/workspaces and would otherwise collide with host-specific hook files.
+
+**Qwen Code (Tier 3 rules/skills):**
+
+Qwen Code reads `gemini-extension.json`, `AGENTS.md`, and `skills/`. Install from a clone or copy `AGENTS.md` and `skills/` into your project (or `~/.qwen/`).
+
+### Qoder (plugin + rule-only)
+
+Hook adapter is wired (`hooks/qoder-hooks.json`: `UserPromptSubmit` + subagent injection), but not live-verified.
 
 **Plugin install:**
 
-```sh
-git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle && agy plugin install ~/.local/share/open-rattle
-# Or, if you already installed with install.sh:
-agy plugin install ~/.local/share/open-rattle
-```
+Load `.qoder-plugin/` (references `hooks/qoder-hooks.json`, `commands/`, and `skills/`) via Qoder's plugin installer or from a local clone of `jjongguet/open-rattle`.
 
-Uses `.antigravity-plugin/plugin.json`, root `hooks.json` (`SessionStart`, `PreToolUse`, `Stop`), `rules/AGENTS.md`, `adapters/rules/antigravity/open-rattle.md`, and `skills/`.
+**Rule-only install (zero-binary):**
 
-**Manual / workspace-only:**
+Copy `adapters/rules/qoder/open-rattle.md` into your target repository's `.qoder/rules/open-rattle.md` path.
 
-1. Copy `adapters/rules/antigravity/open-rattle.md` into your repo's `.agents/rules/open-rattle.md` path (or keep `AGENTS.md` at repo root).
-2. Install skills via `npx skills add jjongguet/open-rattle`.
+## Tier 3 — Portable Rules, Skills & Metadata Only
 
-Both Antigravity CLI (`agy`) and Antigravity IDE automatically discover `.agents/rules/` and the installed skills.
+These hosts have no runtime `open-rattle` hooks. Pair rule/skill installation with `open-rattle audit` and `open-rattle check` locally or in CI.
 
 ### Muse Code
 
-Muse Code reads `.muse-plugin/plugin.json`, `.muse-plugin/marketplace.json`, and root `AGENTS.md`. Install via Muse Code's plugin loader pointing to `jjongguet/open-rattle` (or a local clone), or copy `AGENTS.md` into your project root for zero-binary guidance.
-
-### Pi agent harness
-
-Register `pi-extension/` in your Pi configuration or load it directly from a clone:
-
-```sh
-git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
-pi --extension ~/.local/share/open-rattle/pi-extension
-```
-
-Combine with `AGENTS.md` and `skills/` for full contract-first instructions and `/open-rattle-check`.
-
-### Oh My Pi (`omp`)
-
-`omp` loads Pi-compatible extensions and skills:
-
-1. Clone `https://github.com/jjongguet/open-rattle` (e.g. `~/.local/share/open-rattle`).
-2. Add `pi-extension/` to your `omp` extensions config.
-3. Place `AGENTS.md` at repo root (or copy `skills/` into your `omp` skills directory).
+Muse Code reads `.muse-plugin/plugin.json`, `.muse-plugin/marketplace.json`, and root `AGENTS.md`. Install via Muse Code's plugin loader pointing to `jjongguet/open-rattle` (or a local clone), or copy `AGENTS.md` into your project root.
 
 ### Kimi Code
 
@@ -251,35 +273,7 @@ Kimi Code reads `.kimi-plugin/`:
 1. Install via Kimi Code's plugin loader pointing to `jjongguet/open-rattle` (or a local clone containing `.kimi-plugin/`).
 2. Confirm `skills/`, `commands/`, and `AGENTS.md` are available in the workspace.
 
-### Gemini CLI & Qwen Code
-
-**Gemini CLI:**
-
-```sh
-gemini extensions install https://github.com/jjongguet/open-rattle
-```
-
-Uses `gemini-extension.json`, `commands/`, `skills/`, and [`AGENTS.md`](./AGENTS.md).
-
-> **Note:** `open-rattle` intentionally does **not** ship `hooks/hooks.json`, because Gemini CLI auto-discovers `hooks/hooks.json` inside extensions/workspaces and would otherwise collide with host-specific hook files.
-
-**Qwen Code:**
-
-Qwen Code reads `gemini-extension.json`, `AGENTS.md`, and `skills/`. Install from a clone or copy `AGENTS.md` and `skills/` into your project (or `~/.qwen/`).
-
-### Qoder (plugin + rule-only)
-
-**Plugin install (hooks + commands + skills):**
-
-Load `.qoder-plugin/` (references `hooks/qoder-hooks.json`, `commands/`, and `skills/`) via Qoder's plugin installer or from a local clone of `jjongguet/open-rattle`.
-
-**Rule-only install (zero-binary):**
-
-Copy `adapters/rules/qoder/open-rattle.md` into your target repository's `.qoder/rules/open-rattle.md` path.
-
 ### Devin CLI
-
-Install from `.devin-plugin/`:
 
 ```sh
 git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
@@ -314,9 +308,9 @@ Install the portable `open-rattle` skill pack into any Skills-CLI-compatible har
 npx skills add jjongguet/open-rattle
 ```
 
-## Instruction & Rule-File Agents
+### Instruction & Rule-File Agents
 
-For editors and CLI agents without native plugin/hook manifests, copy the matching rule file (or root `AGENTS.md`). Zero runtime binary is required.
+For editors and CLI agents without plugin/hook manifests, copy the matching rule file (or root `AGENTS.md`). Zero runtime binary is required.
 
 | Agent | File to copy into your repo (or global rules dir) | Notes |
 | --- | --- | --- |
@@ -340,21 +334,19 @@ For editors and CLI agents without native plugin/hook manifests, copy the matchi
 Run via `open-rattle <cmd>` (after installing with `install.sh` / `install.ps1`) or `node cli/open-rattle.js <cmd>` from a clone:
 
 ```sh
-open-rattle init                  # Create starter rattle.toml
-open-rattle contract init         # Create starter .rattle/contract.json
-open-rattle check [--json]        # Execute declared ensures checks now
-open-rattle audit [--json]        # Deterministic git-diff anti-cheat scan (any editor/CI)
-open-rattle detect [--json]       # Detect installed coding agents
-open-rattle install [agent|auto|all] [--all] # Install rules/hooks for detected or named agent
-open-rattle uninstall             # Remove open-rattle entries safely
-open-rattle mode                  # Show active mode
-open-rattle mode strict           # Set mode (lite | full | strict | off)
-open-rattle selftest              # Run 27 deterministic anti-cheat scenarios
-open-rattle cursor install        # Wire Cursor lifecycle hooks (--project for repo scope)
-open-rattle cursor uninstall      # Remove Cursor lifecycle hooks
-open-rattle gemini install        # Wire Gemini CLI lifecycle hooks (--project for repo scope)
-open-rattle gemini uninstall      # Remove Gemini CLI lifecycle hooks
-open-rattle doctor [--json]       # Inspect installed hooks and config
+open-rattle init [--mode lite|full|strict] [--force]   # Create starter rattle.toml
+open-rattle contract init [--issue ID] [--force]       # Create starter .rattle/contract.json
+open-rattle baseline [--record | --show | --clear] [--allow-skipped] [--json]  # Manage .rattle/baseline.json
+open-rattle check [--json]                             # Run ensures, test-truth, and git-diff checks
+open-rattle audit [--staged|--diff <ref>|<paths...>] [--strict] [--json]  # Deterministic diff/file scan
+open-rattle detect [--json]                            # Detect installed coding agents
+open-rattle install [agent|auto|all] [--all] [--project] [--dry-run] [--force]
+open-rattle uninstall                                  # Remove open-rattle entries safely
+open-rattle mode [lite|full|strict|off]                # Show or set default mode
+open-rattle selftest [--json]                          # Run 40 deterministic anti-cheat & contract scenarios
+open-rattle cursor install|uninstall [--project]       # Manage Cursor lifecycle hooks
+open-rattle gemini install|uninstall [--project]       # Manage Gemini CLI lifecycle hooks
+open-rattle doctor [--json]                            # Inspect installed hooks and config
 ```
 
 ## Settings & Environment Variables
@@ -377,16 +369,18 @@ Valid `defaultMode` values: `"lite"`, `"full"`, `"strict"`, `"off"`.
 
 | Variable | Description |
 | --- | --- |
+| `OPEN_RATTLE_MODE` | Overrides the active mode for the current hook invocation. |
 | `OPEN_RATTLE_DEFAULT_MODE` | Default mode (`lite`, `full`, `strict`, `off`) when no session or config override applies. |
 | `OPEN_RATTLE_SUBAGENT_MATCHER` | Pattern controlling which subagents receive hook context injection. |
 | `OPEN_RATTLE_GUARD` | Set to `0` to disable the `PreToolUse` anti-cheating guard (enabled by default). |
 | `OPEN_RATTLE_ENSURES` | Set to `0` to disable deterministic `Stop` hook `ensures` verification (enabled by default). |
-| `OPEN_RATTLE_BYPASS` | Set to `1` for an explicit one-shot emergency bypass of guard and `ensures` hooks. |
+| `OPEN_RATTLE_BYPASS` | Set to `1` for an explicit operator bypass of guard and `ensures` hooks. |
 | `OPEN_RATTLE_STATE_DIR` | Overrides the directory storing session mode and circuit-breaker state. |
+| `OPEN_RATTLE_BIN_DIR` | Overrides the CLI install directory used by the installer. |
 | `OPEN_RATTLE_QUIET_STARTUP` | Truthy value (`1`/`true`/`yes`/`on`) suppresses startup notices from hook injection. |
 | `OPEN_RATTLE_HIDE_STATUS` | Truthy value (`1`/`true`/`yes`/`on`) hides statusline badge output. |
 
-Precedence: session override (`/open-rattle <mode>`) → `OPEN_RATTLE_DEFAULT_MODE` → `~/.config/open-rattle/config.json` → `full`.
+Precedence: `OPEN_RATTLE_MODE` (hook invocation) → session override (`/open-rattle <mode>`) → `OPEN_RATTLE_DEFAULT_MODE` → `~/.config/open-rattle/config.json` → `full`.
 
 ## Uninstall
 
@@ -405,15 +399,13 @@ Per-host removal:
 | **Claude Code** | `/plugin uninstall open-rattle@open-rattle` (and optionally remove marketplace `jjongguet/open-rattle` and statusline hook) |
 | **CodeBuddy** | Remove copied `.claude-plugin/`, `skills/`, `commands/`, and `open-rattle` entries from hooks config |
 | **OpenAI Codex (CLI & Desktop)** | Remove `open-rattle` plugin (or delete copied `AGENTS.md`, skills, and hook entries) |
-| **OpenCode (V2 & V1) / Kilo Code** | Remove `open-rattle` from `opencode.json` and any copied `.opencode/`, `skills/`, `AGENTS.md` |
-| **Oh-My-OpenCode (OmO)** | Remove `pi-extension/` (OmO 5.0) or `.opencode/plugins/` (OpenCode edition / `oh-my-opencode-slim`) |
+| **OpenCode (V2 & V1) / Kilo Code** | Remove `open-rattle` shim / `opencode.json` entry and any copied `.opencode/`, `skills/`, `AGENTS.md` |
+| **Oh-My-OpenCode (OmO 5.1) / Pi / `omp`** | Remove `pi-extension/` (or `.opencode/plugins/` shim for OpenCode-based OmO editions) |
 | **Hermes Agent** | Disable and remove `~/.hermes/plugins/open-rattle` (or uninstall via `hermes plugins`) |
 | **GitHub Copilot CLI** | `copilot plugin uninstall jjongguet/open-rattle` |
 | **Cursor** | `node scripts/cursor-hooks.js uninstall` (`--project` for repo scope), uninstall `.cursor-plugin/` entry, and delete `.cursor/rules/open-rattle.mdc` |
 | **Antigravity CLI / IDE** | Uninstall `open-rattle` plugin, delete `.agents/rules/open-rattle.md`, and remove installed `open-rattle*` skills |
 | **Muse Code** | Uninstall `.muse-plugin/` entry and remove `AGENTS.md` |
-| **Pi agent harness** | Remove `--extension .../pi-extension` from your Pi command/config |
-| **Oh My Pi (`omp`)** | Remove `pi-extension/` from your `omp` extensions config and copied skills |
 | **Kimi Code** | Uninstall the `.kimi-plugin/` plugin in Kimi Code |
 | **Gemini CLI** | `open-rattle gemini uninstall` (`--project` for repo scope) and/or `gemini extensions uninstall open-rattle` |
 | **Qwen Code** | Remove extension/copied `skills/` and `AGENTS.md` from `~/.qwen/` or project root |
