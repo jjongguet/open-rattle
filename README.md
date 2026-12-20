@@ -1,14 +1,14 @@
-# yourrattle
+# open-rattle
 
 Drop-in deterministic `requires`/`ensures` contract gate for AI coding agents — shipped as a single Rust binary.
 
-> **Disclaimer:** `yourrattle` is an independent open-source project (Apache-2.0) inspired by Anthropic's Rattle (`requires`/`ensures` contract thinking) and Ponytail's zero-friction multi-agent distribution UX. **It is not affiliated with, sponsored by, or endorsed by Anthropic.**
+> **Disclaimer:** `open-rattle` is an independent open-source project (Apache-2.0) inspired by Anthropic's Rattle (`requires`/`ensures` contract thinking) and Ponytail's zero-friction multi-agent distribution UX. **It is not affiliated with, sponsored by, or endorsed by Anthropic.**
 
 [한국어 문서 (README.ko.md)](./README.ko.md)
 
-## Why `yourrattle`?
+## Why `open-rattle`?
 
-| Dimension | Anthropic Rattle | Ponytail | `yourrattle` |
+| Dimension | Anthropic Rattle | Ponytail | `open-rattle` |
 | --- | --- | --- | --- |
 | Primary goal | Dependently-typed systems language with compile-time proofs | Token-lean coding discipline & skill pack | Runtime deterministic `requires`/`ensures` hook gate |
 | Runtime | Compiler + proof assistant | Node.js hooks + prompts/skills | **Single Rust binary** (`<6 MB`, `<10 ms` hook latency) |
@@ -21,22 +21,22 @@ Drop-in deterministic `requires`/`ensures` contract gate for AI coding agents �
 
 ```sh
 # macOS (arm64/x64) & Linux (x64/arm64) with SHA-256 verification
-curl -fsSL https://raw.githubusercontent.com/jjongguet/yourrattle/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.sh | sh
 
 # Or build from source
-cargo install --git https://github.com/jjongguet/yourrattle
+cargo install --git https://github.com/jjongguet/open-rattle
 
 # Initialize & wire hooks in your repo
-yourrattle init --mode standard
-yourrattle install --agent auto --scope project
-yourrattle doctor
+open-rattle init --mode standard
+open-rattle install --agent auto --scope project
+open-rattle doctor
 ```
 
 ### Claude Code Plugin Marketplace
 
 ```text
-/plugin marketplace add jjongguet/yourrattle
-/plugin install yourrattle@yourrattle-plugins
+/plugin marketplace add jjongguet/open-rattle
+/plugin install open-rattle@open-rattle-plugins
 ```
 
 ## Supported Agents (9 Native + Universal `wrap`)
@@ -46,18 +46,18 @@ yourrattle doctor
 | Claude Code | `claude` | `.claude/settings.json` | `~/.claude/settings.json` | `PreToolUse` (`hookSpecificOutput` deny) / `Stop` (`block`) |
 | OpenAI Codex CLI | `codex` | `.codex/hooks.json` | `~/.codex/hooks.json` | `PreToolUse` (`stderr` + exit `2`) / `Stop` (`block`) |
 | Antigravity (`agy`) | `agy` | `.agents/hooks.json` | `~/.gemini/config/hooks.json` | `PreToolUse` (`decision: deny`) / `Stop` (`continue`) |
-| OpenCode | `opencode` | `.opencode/plugins/yourrattle.ts` | `~/.config/opencode/plugins/yourrattle.ts` | TS bridge (`tool.execute.before` / `session.idle`) |
-| Oh-My-OpenCode (`OmO`) | `omo` | `.opencode/plugins/yourrattle-omo.ts` | `~/.config/opencode/plugins/yourrattle-omo.ts` | TS bridge (`--exit-on-deny`) |
+| OpenCode | `opencode` | `.opencode/plugins/open-rattle.ts` | `~/.config/opencode/plugins/open-rattle.ts` | TS bridge (`tool.execute.before` / `session.idle`) |
+| Oh-My-OpenCode (`OmO`) | `omo` | `.opencode/plugins/open-rattle-omo.ts` | `~/.config/opencode/plugins/open-rattle-omo.ts` | TS bridge (`--exit-on-deny`) |
 | Cursor | `cursor` | `.cursor/hooks.json` | `~/.cursor/hooks.json` | `beforeShellExecution` (`permission: deny`) / `stop` (`followup_message`) |
 | Gemini CLI | `gemini` | `.gemini/settings.json` | `~/.gemini/settings.json` | `BeforeTool` / `AfterAgent` (`decision: deny|allow`) |
 | Gajae Code (`gjc`) | `gjc` | `.gjc/hooks.json` | `~/.gjc/hooks.json` | `PreToolUse` / `Stop` (`--exit-on-deny`) |
-| Universal | `universal` | `.rattle/hooks.json` | `~/.config/yourrattle/hooks.json` | Standard JSON + `--exit-on-deny` |
+| Universal | `universal` | `.rattle/hooks.json` | `~/.config/open-rattle/hooks.json` | Standard JSON + `--exit-on-deny` |
 
-Hookless agents (DeepSeek CLI, Aider, Windsurf, Cline, etc.) work out of the box with `yourrattle wrap -- <command...>` plus [`skills/yourrattle/SKILL.md`](./skills/yourrattle/SKILL.md).
+Hookless agents (DeepSeek CLI, Aider, Windsurf, Cline, etc.) work out of the box with `open-rattle wrap -- <command...>` plus [`skills/open-rattle/SKILL.md`](./skills/open-rattle/SKILL.md).
 
 ## `rattle.toml` Example
 
-`yourrattle init` auto-detects `Cargo.toml`, `package.json`, `pyproject.toml`, and `go.mod`:
+`open-rattle init` auto-detects `Cargo.toml`, `package.json`, `pyproject.toml`, and `go.mod`:
 
 ```toml
 mode = "standard" # lite | standard | strict | off
@@ -85,7 +85,7 @@ timeout_secs = 15
 - **`standard`** *(default)*: Adds `worktree_only`, dirty-worktree completion checks, and promise-without-action detection.
 - **`strict`**: Enforces `worktree_only` and dirty-worktree guards unconditionally.
 - **`off`**: Temporarily disables all gates.
-- One-shot emergency bypass: `YOURRATTLE_BYPASS=1`.
+- One-shot emergency bypass: `OPEN_RATTLE_BYPASS=1`.
 
 ### Contract File (`.rattle/contract.json`)
 
@@ -113,20 +113,20 @@ Optional per-task contract file checked alongside `rattle.toml`:
 
 ## Commands (9 Subcommands)
 
-- `yourrattle init [--mode lite|standard|strict] [--force]`
-- `yourrattle install [--agent <list>|auto|all] [--scope project|global] [--binary <path>]`
-- `yourrattle uninstall [--agent <list>|all] [--scope project|global]`
-- `yourrattle doctor [--json]`
-- `yourrattle mode [lite|standard|strict|off]`
-- `yourrattle check [--json]`
-- `yourrattle stats [--json]`
-- `yourrattle hook <agent> <pre-tool|stop> [--exit-on-deny]`
-- `yourrattle wrap -- <command...>`
+- `open-rattle init [--mode lite|standard|strict] [--force]`
+- `open-rattle install [--agent <list>|auto|all] [--scope project|global] [--binary <path>]`
+- `open-rattle uninstall [--agent <list>|all] [--scope project|global]`
+- `open-rattle doctor [--json]`
+- `open-rattle mode [lite|standard|strict|off]`
+- `open-rattle check [--json]`
+- `open-rattle stats [--json]`
+- `open-rattle hook <agent> <pre-tool|stop> [--exit-on-deny]`
+- `open-rattle wrap -- <command...>`
 
-## Scoreboard (`yourrattle stats`)
+## Scoreboard (`open-rattle stats`)
 
 ```text
-yourrattle stats
+open-rattle stats
 ────────────────
 Total evaluations : 142
 Allowed           : 131

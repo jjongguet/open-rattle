@@ -6,8 +6,8 @@ use serde_json::{json, Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const OPENCODE_MARKER: &str = "// Managed by yourrattle";
-const OMO_MARKER: &str = "// Managed by yourrattle (omo)";
+const OPENCODE_MARKER: &str = "// Managed by open-rattle";
+const OMO_MARKER: &str = "// Managed by open-rattle (omo)";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct InstallAction {
@@ -60,21 +60,21 @@ pub fn target_path_for(
         (AgentKind::Opencode, Scope::Project) => project_root
             .join(".opencode")
             .join("plugins")
-            .join("yourrattle.ts"),
+            .join("open-rattle.ts"),
         (AgentKind::Opencode, Scope::Global) => home_dir
             .join(".config")
             .join("opencode")
             .join("plugins")
-            .join("yourrattle.ts"),
+            .join("open-rattle.ts"),
         (AgentKind::Omo, Scope::Project) => project_root
             .join(".opencode")
             .join("plugins")
-            .join("yourrattle-omo.ts"),
+            .join("open-rattle-omo.ts"),
         (AgentKind::Omo, Scope::Global) => home_dir
             .join(".config")
             .join("opencode")
             .join("plugins")
-            .join("yourrattle-omo.ts"),
+            .join("open-rattle-omo.ts"),
         (AgentKind::Cursor, Scope::Project) => project_root.join(".cursor").join("hooks.json"),
         (AgentKind::Cursor, Scope::Global) => home_dir.join(".cursor").join("hooks.json"),
         (AgentKind::Gemini, Scope::Project) => project_root.join(".gemini").join("settings.json"),
@@ -84,7 +84,7 @@ pub fn target_path_for(
         (AgentKind::Universal, Scope::Project) => project_root.join(".rattle").join("hooks.json"),
         (AgentKind::Universal, Scope::Global) => home_dir
             .join(".config")
-            .join("yourrattle")
+            .join("open-rattle")
             .join("hooks.json"),
     }
 }
@@ -183,19 +183,19 @@ fn hook_command(binary: &str, agent: AgentKind, event: &str, exit_on_deny: bool)
     )
 }
 
-fn is_yourrattle_command(cmd: &str, agent: AgentKind) -> bool {
+fn is_open_rattle_command(cmd: &str, agent: AgentKind) -> bool {
     let needle = format!("hook {} ", agent.as_str());
     cmd.contains(&needle)
-        && (cmd.contains("yourrattle")
+        && (cmd.contains("open-rattle")
             || cmd.trim_end().ends_with("pre-tool")
             || cmd.trim_end().ends_with("stop")
             || cmd.contains("--exit-on-deny"))
 }
 
-fn is_yourrattle_handler(val: &Value, agent: AgentKind) -> bool {
+fn is_open_rattle_handler(val: &Value, agent: AgentKind) -> bool {
     val.get("command")
         .and_then(|v| v.as_str())
-        .map(|cmd| is_yourrattle_command(cmd, agent))
+        .map(|cmd| is_open_rattle_command(cmd, agent))
         .unwrap_or(false)
 }
 
@@ -236,7 +236,7 @@ fn ensure_array_mut<'a>(map: &'a mut Map<String, Value>, key: &str) -> &'a mut V
     map.get_mut(key).and_then(Value::as_array_mut).unwrap()
 }
 
-/// Upsert a yourrattle handler into a grouped event array (`[{"matcher"?, "hooks": [...]}]`),
+/// Upsert a open-rattle handler into a grouped event array (`[{"matcher"?, "hooks": [...]}]`),
 /// preserving all unrelated groups and sibling handlers inside the same group.
 fn upsert_grouped_handler(
     groups: &mut Vec<Value>,
@@ -256,7 +256,7 @@ fn upsert_grouped_handler(
         };
         if matcher_eq {
             let hooks = ensure_array_mut(gobj, "hooks");
-            if let Some(pos) = hooks.iter().position(|h| is_yourrattle_handler(h, agent)) {
+            if let Some(pos) = hooks.iter().position(|h| is_open_rattle_handler(h, agent)) {
                 hooks[pos] = handler;
             } else {
                 hooks.push(handler);
@@ -273,7 +273,7 @@ fn upsert_grouped_handler(
     groups.push(Value::Object(new_group));
 }
 
-/// Remove ONLY yourrattle handlers from a grouped event array. Keep any group
+/// Remove ONLY open-rattle handlers from a grouped event array. Keep any group
 /// that still contains sibling handlers; drop groups only when empty.
 fn remove_grouped_handler(groups: &mut Vec<Value>, agent: AgentKind) -> bool {
     let mut changed = false;
@@ -285,7 +285,7 @@ fn remove_grouped_handler(groups: &mut Vec<Value>, agent: AgentKind) -> bool {
             return true;
         };
         let before = hooks.len();
-        hooks.retain(|h| !is_yourrattle_handler(h, agent));
+        hooks.retain(|h| !is_open_rattle_handler(h, agent));
         if hooks.len() != before {
             changed = true;
         }
@@ -297,7 +297,7 @@ fn remove_grouped_handler(groups: &mut Vec<Value>, agent: AgentKind) -> bool {
 fn upsert_flat_handler(handlers: &mut Vec<Value>, handler: Value, agent: AgentKind) {
     if let Some(pos) = handlers
         .iter()
-        .position(|h| is_yourrattle_handler(h, agent))
+        .position(|h| is_open_rattle_handler(h, agent))
     {
         handlers[pos] = handler;
     } else {
@@ -307,7 +307,7 @@ fn upsert_flat_handler(handlers: &mut Vec<Value>, handler: Value, agent: AgentKi
 
 fn remove_flat_handler(handlers: &mut Vec<Value>, agent: AgentKind) -> bool {
     let before = handlers.len();
-    handlers.retain(|h| !is_yourrattle_handler(h, agent));
+    handlers.retain(|h| !is_open_rattle_handler(h, agent));
     handlers.len() != before
 }
 
@@ -319,9 +319,9 @@ fn render_opencode_plugin(binary: &str, agent: AgentKind) -> String {
     };
     let agent_name = agent.as_str();
     let export_name = if agent == AgentKind::Omo {
-        "YourRattleOmoPlugin"
+        "OpenRattleOmoPlugin"
     } else {
-        "YourRattlePlugin"
+        "OpenRattlePlugin"
     };
     let bin_escaped = binary.replace('\\', "\\\\").replace('"', "\\\"");
     format!(
@@ -348,7 +348,7 @@ fn render_opencode_plugin(binary: &str, agent: AgentKind) -> String {
                  cwd: directory ?? process.cwd(),\n\
                }});\n\
                if (res.status === 2) {{\n\
-                 let reason = \"[yourrattle] blocked by policy\";\n\
+                 let reason = \"[open-rattle] blocked by policy\";\n\
                  try {{\n\
                    const parsed = JSON.parse(res.stdout);\n\
                    if (typeof parsed?.reason === \"string\" && parsed.reason) reason = parsed.reason;\n\
@@ -409,13 +409,13 @@ pub fn install_agent(
             let mut root = load_json_object(&path)?;
             let hooks = ensure_object_mut(&mut root, "hooks");
             let pre_handler = json!({
-                "name": "yourrattle-requires",
+                "name": "open-rattle-requires",
                 "type": "command",
                 "command": hook_command(binary, agent, "pre-tool", false),
                 "timeout": 8
             });
             let stop_handler = json!({
-                "name": "yourrattle-ensures",
+                "name": "open-rattle-ensures",
                 "type": "command",
                 "command": hook_command(binary, agent, "stop", false),
                 "timeout": 25
@@ -433,7 +433,7 @@ pub fn install_agent(
         }
         AgentKind::Agy => {
             let mut root = load_json_object(&path)?;
-            let entry = ensure_object_mut(&mut root, "yourrattle");
+            let entry = ensure_object_mut(&mut root, "open-rattle");
             let pre_handler = json!({
                 "type": "command",
                 "command": hook_command(binary, agent, "pre-tool", false),
@@ -481,7 +481,7 @@ pub fn install_agent(
         AgentKind::Universal => {
             let mut root = load_json_object(&path)?;
             root.entry("schema".to_string())
-                .or_insert_with(|| json!("yourrattle.universal.v1"));
+                .or_insert_with(|| json!("open-rattle.universal.v1"));
             let hooks = ensure_object_mut(&mut root, "hooks");
             let pre_handler = json!({
                 "command": hook_command(binary, agent, "pre-tool", true),
@@ -583,7 +583,7 @@ pub fn uninstall_agent(
             let mut root = load_json_object(&path)?;
             let mut changed = false;
             let mut drop_key = false;
-            if let Some(entry) = root.get_mut("yourrattle").and_then(Value::as_object_mut) {
+            if let Some(entry) = root.get_mut("open-rattle").and_then(Value::as_object_mut) {
                 if let Some(arr) = entry.get_mut("PreToolUse").and_then(Value::as_array_mut) {
                     if remove_grouped_handler(arr, agent) {
                         changed = true;
@@ -605,7 +605,7 @@ pub fn uninstall_agent(
                 }
             }
             if drop_key {
-                root.remove("yourrattle");
+                root.remove("open-rattle");
                 changed = true;
             }
             if changed {
@@ -681,12 +681,12 @@ pub fn is_installed(agent: AgentKind, scope: Scope, project_root: &Path, home_di
 pub fn build_doctor_report(project_root: &Path, home_dir: &Path) -> DoctorReport {
     let binary = std::env::current_exe()
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| "yourrattle".to_string());
+        .unwrap_or_else(|_| "open-rattle".to_string());
     let loaded = load_config(project_root);
     let global_receipts = global_receipts_path();
     let project_receipts =
         project_receipts_path(project_root).map(|p| p.to_string_lossy().into_owned());
-    let bypass_active = std::env::var("YOURRATTLE_BYPASS").ok().as_deref() == Some("1");
+    let bypass_active = std::env::var("OPEN_RATTLE_BYPASS").ok().as_deref() == Some("1");
 
     let agents = AgentKind::ALL
         .iter()
@@ -722,7 +722,7 @@ pub fn build_doctor_report(project_root: &Path, home_dir: &Path) -> DoctorReport
 pub fn render_doctor_report(report: &DoctorReport) -> String {
     let mut out = String::new();
     out.push_str(&format!(
-        "yourrattle doctor (v{})\n────────────────────────\n",
+        "open-rattle doctor (v{})\n────────────────────────\n",
         report.version
     ));
     out.push_str(&format!("Binary        : {}\n", report.binary));
@@ -738,7 +738,7 @@ pub fn render_doctor_report(report: &DoctorReport) -> String {
         report.mode, report.worktree_only, report.ensures_count, report.forbid_count
     ));
     if report.bypass_active {
-        out.push_str("WARNING       : YOURRATTLE_BYPASS=1 is active!\n");
+        out.push_str("WARNING       : OPEN_RATTLE_BYPASS=1 is active!\n");
     }
     out.push_str(&format!(
         "Receipts      : {} ({})\n",

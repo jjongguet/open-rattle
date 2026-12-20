@@ -22,7 +22,7 @@ fn shell_quote(arg: &str) -> String {
 pub fn run_wrap(command_args: &[String]) -> i32 {
     let start = Instant::now();
     if command_args.is_empty() {
-        eprintln!("[yourrattle] wrap requires a command after `--`");
+        eprintln!("[open-rattle] wrap requires a command after `--`");
         return 2;
     }
 
@@ -68,7 +68,7 @@ pub fn run_wrap(command_args: &[String]) -> i32 {
     {
         Ok(st) => st,
         Err(e) => {
-            eprintln!("[yourrattle] failed to execute `{}`: {e}", command_args[0]);
+            eprintln!("[open-rattle] failed to execute `{}`: {e}", command_args[0]);
             return 127;
         }
     };
@@ -125,7 +125,7 @@ pub fn run_wrap(command_args: &[String]) -> i32 {
                         loaded.config.mode,
                     );
                     eprintln!(
-                        "[yourrattle] Ensures verification failed: {}",
+                        "[open-rattle] Ensures verification failed: {}",
                         failures.join("; ")
                     );
                     return 1;

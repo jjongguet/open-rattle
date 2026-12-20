@@ -121,7 +121,7 @@ fn default_total_ensures_budget() -> u64 {
 }
 
 pub fn global_config_path() -> Option<PathBuf> {
-    if let Ok(custom) = std::env::var("YOURRATTLE_CONFIG_HOME") {
+    if let Ok(custom) = std::env::var("OPEN_RATTLE_CONFIG_HOME") {
         let trimmed = custom.trim();
         if !trimmed.is_empty() {
             return Some(PathBuf::from(trimmed).join(CONFIG_FILE_NAME));
@@ -132,12 +132,12 @@ pub fn global_config_path() -> Option<PathBuf> {
         if !trimmed.is_empty() {
             return Some(
                 PathBuf::from(trimmed)
-                    .join("yourrattle")
+                    .join("open-rattle")
                     .join(CONFIG_FILE_NAME),
             );
         }
     }
-    dirs::home_dir().map(|h| h.join(".config").join("yourrattle").join(CONFIG_FILE_NAME))
+    dirs::home_dir().map(|h| h.join(".config").join("open-rattle").join(CONFIG_FILE_NAME))
 }
 
 /// Find the main repository root when `git_entry` is a linked worktree `.git` file.
@@ -333,7 +333,7 @@ pub fn render_initial_toml(dir: &Path, mode: Mode) -> (String, Vec<String>) {
     let stacks: Vec<String> = detected.iter().map(|d| d.stack.to_string()).collect();
 
     let mut out = format!(
-        "# yourrattle contract configuration\n\
+        "# open-rattle contract configuration\n\
          # Modes: lite | standard | strict | off\n\
          mode = \"{}\"\n\
          \n\
@@ -384,7 +384,7 @@ pub fn atomic_write_file(path: &Path, contents: &str) -> Result<(), String> {
         ".{}.tmp-{}",
         path.file_name()
             .and_then(|n| n.to_str())
-            .unwrap_or("yourrattle"),
+            .unwrap_or("open-rattle"),
         std::process::id()
     );
     let tmp_path = path
@@ -460,7 +460,7 @@ mod tests {
             .unwrap_or_default()
             .as_nanos();
         let dir = std::env::temp_dir().join(format!(
-            "yourrattle-cfg-{label}-{}-{nanos}",
+            "open-rattle-cfg-{label}-{}-{nanos}",
             std::process::id()
         ));
         fs::create_dir_all(&dir).unwrap();

@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 
-REPO="jjongguet/yourrattle"
-INSTALL_DIR="${YOURRATTLE_INSTALL_DIR:-$HOME/.local/bin}"
-VERSION="${YOURRATTLE_VERSION:-latest}"
+REPO="jjongguet/open-rattle"
+INSTALL_DIR="${OPEN_RATTLE_INSTALL_DIR:-$HOME/.local/bin}"
+VERSION="${OPEN_RATTLE_VERSION:-latest}"
 
 detect_target() {
   os="$(uname -s)"
@@ -26,7 +26,7 @@ detect_target() {
       ;;
     *)
       echo "Unsupported OS: $os" >&2
-      echo "Windows users: download yourrattle-x86_64-pc-windows-msvc.zip from https://github.com/$REPO/releases" >&2
+      echo "Windows users: download open-rattle-x86_64-pc-windows-msvc.zip from https://github.com/$REPO/releases" >&2
       exit 1
       ;;
   esac
@@ -59,7 +59,7 @@ main() {
   fi
 
   target="$(detect_target)"
-  archive="yourrattle-${target}.tar.gz"
+  archive="open-rattle-${target}.tar.gz"
 
   if [ "$VERSION" = "latest" ]; then
     base_url="https://github.com/${REPO}/releases/latest/download"
@@ -85,10 +85,10 @@ main() {
 
   tar -xzf "${tmpdir}/${archive}" -C "$tmpdir"
   mkdir -p "$INSTALL_DIR"
-  cp "${tmpdir}/yourrattle" "${INSTALL_DIR}/yourrattle"
-  chmod 0755 "${INSTALL_DIR}/yourrattle"
+  cp "${tmpdir}/open-rattle" "${INSTALL_DIR}/open-rattle"
+  chmod 0755 "${INSTALL_DIR}/open-rattle"
 
-  echo "Installed yourrattle to ${INSTALL_DIR}/yourrattle"
+  echo "Installed open-rattle to ${INSTALL_DIR}/open-rattle"
   case ":${PATH}:" in
     *":${INSTALL_DIR}:"*) ;;
     *)
@@ -99,9 +99,9 @@ main() {
   esac
   echo ""
   echo "Quickstart:"
-  echo "  yourrattle init --mode standard"
-  echo "  yourrattle install --agent auto --scope project"
-  echo "  yourrattle doctor"
+  echo "  open-rattle init --mode standard"
+  echo "  open-rattle install --agent auto --scope project"
+  echo "  open-rattle doctor"
 }
 
 main "$@"

@@ -1,13 +1,13 @@
 {
-  "name": "yourrattle",
-  "displayName": "yourrattle",
+  "name": "open-rattle",
+  "displayName": "open-rattle",
   "version": "0.1.0",
   "description": "Drop-in deterministic requires/ensures contract gate (Rust single binary) for AI coding agents.",
   "author": {
     "name": "jjongguet"
   },
-  "homepage": "https://github.com/jjongguet/yourrattle",
-  "repository": "https://github.com/jjongguet/yourrattle",
+  "homepage": "https://github.com/jjongguet/open-rattle",
+  "repository": "https://github.com/jjongguet/open-rattle",
   "license": "Apache-2.0",
   "keywords": [
     "hooks",
@@ -19,6 +19,6 @@
     "safety"
   ],
   "skills": [
-    "./skills/yourrattle"
+    "./skills/open-rattle"
   ]
 }

@@ -4,7 +4,7 @@ use std::fmt;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "yourrattle",
+    name = "open-rattle",
     version,
     about = "Drop-in deterministic requires/ensures contract gate for AI coding agents"
 )]
@@ -24,7 +24,7 @@ pub enum Commands {
         #[arg(long)]
         force: bool,
     },
-    /// Install yourrattle hooks for one or more AI coding agents
+    /// Install open-rattle hooks for one or more AI coding agents
     Install {
         /// Comma-separated agent names, 'auto', or 'all'
         #[arg(long, default_value = "auto")]
@@ -32,11 +32,11 @@ pub enum Commands {
         /// Installation scope
         #[arg(long, value_enum, default_value = "project")]
         scope: Scope,
-        /// Explicit path to yourrattle binary (defaults to current executable)
+        /// Explicit path to open-rattle binary (defaults to current executable)
         #[arg(long)]
         binary: Option<String>,
     },
-    /// Remove only yourrattle hook entries while preserving user configuration
+    /// Remove only open-rattle hook entries while preserving user configuration
     Uninstall {
         /// Comma-separated agent names or 'all'
         #[arg(long, default_value = "all")]

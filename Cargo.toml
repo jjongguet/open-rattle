@@ -1,11 +1,11 @@
 [package]
-name = "yourrattle"
+name = "open-rattle"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 description = "Drop-in deterministic requires/ensures contract gate for AI coding agents"
-repository = "https://github.com/jjongguet/yourrattle"
-homepage = "https://github.com/jjongguet/yourrattle"
+repository = "https://github.com/jjongguet/open-rattle"
+homepage = "https://github.com/jjongguet/open-rattle"
 readme = "README.md"
 keywords = ["ai", "agents", "hooks", "guardrails", "cli"]
 categories = ["command-line-utilities", "development-tools"]

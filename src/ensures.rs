@@ -186,7 +186,7 @@ fn sanitize_session_id(raw: &str) -> String {
 }
 
 pub fn state_base_dir() -> PathBuf {
-    if let Ok(custom) = std::env::var("YOURRATTLE_STATE_DIR") {
+    if let Ok(custom) = std::env::var("OPEN_RATTLE_STATE_DIR") {
         let trimmed = custom.trim();
         if !trimmed.is_empty() {
             return PathBuf::from(trimmed);
@@ -195,13 +195,13 @@ pub fn state_base_dir() -> PathBuf {
     if let Ok(xdg) = std::env::var("XDG_STATE_HOME") {
         let trimmed = xdg.trim();
         if !trimmed.is_empty() {
-            return PathBuf::from(trimmed).join("yourrattle");
+            return PathBuf::from(trimmed).join("open-rattle");
         }
     }
     if let Some(home) = dirs::home_dir() {
-        return home.join(".local").join("state").join("yourrattle");
+        return home.join(".local").join("state").join("open-rattle");
     }
-    std::env::temp_dir().join("yourrattle")
+    std::env::temp_dir().join("open-rattle")
 }
 
 fn state_path_for(session_id: &str) -> PathBuf {
@@ -615,14 +615,14 @@ fn check_dirty_worktree(cwd: &Path, text: &str, mode: Mode) -> Option<String> {
         .collect::<Vec<&str>>()
         .join(", ");
     Some(format!(
-        "[yourrattle] Dirty worktree detected ({}): {} uncommitted item(s) remain ({preview}). Commit/clean changes or state Blocked status before stopping.",
+        "[open-rattle] Dirty worktree detected ({}): {} uncommitted item(s) remain ({preview}). Commit/clean changes or state Blocked status before stopping.",
         cwd.display(),
         dirty.len()
     ))
 }
 
 pub fn evaluate_stop(inp: &StopGateInput, config: &RattleConfig) -> StopGateResult {
-    if std::env::var("YOURRATTLE_BYPASS").ok().as_deref() == Some("1") {
+    if std::env::var("OPEN_RATTLE_BYPASS").ok().as_deref() == Some("1") {
         return StopGateResult::allow("bypass");
     }
     if config.mode == Mode::Off {
@@ -742,11 +742,11 @@ pub fn evaluate_stop(inp: &StopGateInput, config: &RattleConfig) -> StopGateResu
                 .unwrap_or_default();
             let reason = if unmet.is_empty() {
                 format!(
-                    "[yourrattle] Completion contract ({issue}) is still status='open'. Update it to 'done' (or 'blocked') before stopping."
+                    "[open-rattle] Completion contract ({issue}) is still status='open'. Update it to 'done' (or 'blocked') before stopping."
                 )
             } else {
                 format!(
-                    "[yourrattle] Completion contract ({issue}) has unmet checks: [{}]. Verify them and update status='done' (or 'blocked').",
+                    "[open-rattle] Completion contract ({issue}) has unmet checks: [{}]. Verify them and update status='done' (or 'blocked').",
                     unmet.join(", ")
                 )
             };
@@ -777,7 +777,7 @@ pub fn evaluate_stop(inp: &StopGateInput, config: &RattleConfig) -> StopGateResu
                 candidate = Some((
                     "block_rattle_ensures",
                     format!(
-                        "[yourrattle] Ensures verification failed: {}. Resolve failing checks before stopping.",
+                        "[open-rattle] Ensures verification failed: {}. Resolve failing checks before stopping.",
                         failures.join("; ")
                     ),
                 ));
@@ -802,7 +802,7 @@ pub fn evaluate_stop(inp: &StopGateInput, config: &RattleConfig) -> StopGateResu
         if promise_re().is_match(&stripped) {
             candidate = Some((
                 "block_promise_without_action",
-                "[yourrattle] Promise-without-Action detected: you promised to wait/monitor/verify without an active background task or tool call. Run the verification now or report Blocked status.".to_string(),
+                "[open-rattle] Promise-without-Action detected: you promised to wait/monitor/verify without an active background task or tool call. Run the verification now or report Blocked status.".to_string(),
             ));
         }
     }

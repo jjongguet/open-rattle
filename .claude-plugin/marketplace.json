@@ -1,11 +1,11 @@
 {
-  "name": "yourrattle-plugins",
+  "name": "open-rattle-plugins",
   "owner": {
     "name": "jjongguet"
   },
   "plugins": [
     {
-      "name": "yourrattle",
+      "name": "open-rattle",
       "source": "./",
       "description": "Drop-in deterministic requires/ensures contract gate (Rust single binary) for Claude Code, Codex, Antigravity, OpenCode, OmO, Cursor, Gemini CLI, gjc, and more."
     }

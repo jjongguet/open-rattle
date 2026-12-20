@@ -1,17 +1,17 @@
 use clap::Parser;
+use open_rattle::cli::{Cli, Commands, Mode};
+use open_rattle::config::{init_rattle_toml, load_config, update_mode};
+use open_rattle::ensures::{combine_ensures, load_contract, run_ensures_rules};
+use open_rattle::hook::handle_hook;
+use open_rattle::installers::{
+    build_doctor_report, install_agent, render_doctor_report, resolve_agents, uninstall_agent,
+};
+use open_rattle::receipts::{compute_stats, render_stats_table};
+use open_rattle::wrap::run_wrap;
 use serde_json::json;
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use yourrattle::cli::{Cli, Commands, Mode};
-use yourrattle::config::{init_rattle_toml, load_config, update_mode};
-use yourrattle::ensures::{combine_ensures, load_contract, run_ensures_rules};
-use yourrattle::hook::handle_hook;
-use yourrattle::installers::{
-    build_doctor_report, install_agent, render_doctor_report, resolve_agents, uninstall_agent,
-};
-use yourrattle::receipts::{compute_stats, render_stats_table};
-use yourrattle::wrap::run_wrap;
 
 fn current_dir_or_dot() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
@@ -20,7 +20,7 @@ fn current_dir_or_dot() -> PathBuf {
 fn default_binary_path() -> String {
     std::env::current_exe()
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| "yourrattle".to_string())
+        .unwrap_or_else(|_| "open-rattle".to_string())
 }
 
 fn main() -> ExitCode {
@@ -147,7 +147,7 @@ fn main() -> ExitCode {
                 if as_json {
                     println!("{}", json!({"passed": true, "mode": "off", "results": []}));
                 } else {
-                    println!("yourrattle mode is off; skipping ensures check.");
+                    println!("open-rattle mode is off; skipping ensures check.");
                 }
                 return ExitCode::SUCCESS;
             }
