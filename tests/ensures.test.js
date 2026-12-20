@@ -16,7 +16,7 @@ function makeTempDir(prefix = 'open-rattle-ensures-') {
 }
 
 function cleanupTempDir(dir) {
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 });
 }
 
 function writeFile(root, relPath, content) {
@@ -256,7 +256,7 @@ test('enforces per-rule timeout and total budget', () => {
         'total_ensures_budget_secs = 1',
         '[[ensures]]',
         'name = "slow-1"',
-        'cmd = "node -e \\"setTimeout(()=>{}, 5000)\\""',
+        'cmd = "node -e \\"setTimeout(()=>{}, 2000)\\""',
         'timeout_secs = 1',
         '[[ensures]]',
         'name = "after-budget"',
