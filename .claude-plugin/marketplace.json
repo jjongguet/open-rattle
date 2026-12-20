@@ -1,13 +1,16 @@
 {
-  "name": "open-rattle-plugins",
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "open-rattle",
   "owner": {
-    "name": "jjongguet"
+    "name": "jjongguet",
+    "url": "https://github.com/jjongguet"
   },
   "plugins": [
     {
       "name": "open-rattle",
       "source": "./",
-      "description": "Drop-in deterministic requires/ensures contract gate (Rust single binary) for Claude Code, Codex, Antigravity, OpenCode, OmO, Cursor, Gemini CLI, gjc, and more."
+      "category": "productivity",
+      "description": "Contract-first engineering mode inspired by Anthropic's Rattle: lock requires/ensures/invariants before coding, keep a small trusted core, close open goals with real checks, and never fake a pass."
     }
   ]
 }

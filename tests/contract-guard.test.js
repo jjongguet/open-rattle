@@ -1,0 +1,368 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const GUARD_SCRIPT = path.join(ROOT, 'hooks', 'rattle-contract-guard.js');
+const { evaluatePreTool } = require(GUARD_SCRIPT);
+
+function makeTempDir(prefix = 'open-rattle-guard-') {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+function cleanupTempDir(dir) {
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+function withEnv(overrides, fn) {
+  const saved = {};
+  for (const key of Object.keys(overrides)) {
+    saved[key] = process.env[key];
+    if (overrides[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = overrides[key];
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    for (const key of Object.keys(saved)) {
+      if (saved[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = saved[key];
+      }
+    }
+  }
+}
+
+function makeWrite(cwd, filePath, content) {
+  return {
+    cwd,
+    tool_name: 'Write',
+    tool_input: { file_path: filePath, content },
+  };
+}
+
+function makeEdit(cwd, filePath, oldStr, newStr) {
+  return {
+    cwd,
+    tool_name: 'Edit',
+    tool_input: { file_path: filePath, old_string: oldStr, new_string: newStr },
+  };
+}
+
+function runGuardCli(stdinText, args = [], envOverrides = {}) {
+  const env = { ...process.env };
+  delete env.OPEN_RATTLE_BYPASS;
+  delete env.OPEN_RATTLE_GUARD;
+  delete env.PLUGIN_DATA;
+  delete env.COPILOT_PLUGIN_DATA;
+  delete env.CLAUDE_PLUGIN_ROOT;
+  delete env.QODER_SESSION_ID;
+  delete env.CODEBUDDY_PLUGIN_ROOT;
+  delete env.CURSOR_VERSION;
+  Object.assign(env, envOverrides);
+
+  const res = spawnSync(process.execPath, [GUARD_SCRIPT, ...args], {
+    input: stdinText,
+    env,
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  assert.equal(res.error, undefined, `guard spawn failed: ${res.error}`);
+  return res;
+}
+
+const SKIP_TOKEN = '.' + 'skip';
+const ONLY_TOKEN = '.' + 'only';
+const TS_IGNORE_TOKEN = '@' + 'ts-ignore';
+const TS_NOCHECK_TOKEN = '@' + 'ts-nocheck';
+const PY_TYPE_IGNORE = '# type' + ': ignore';
+const RUST_ALLOW_WARN = '#[allow' + '(warnings)]';
+const ESLINT_DISABLE = 'eslint' + '-disable';
+
+test('flags test_skip and test_only across JS, pytest, Rust, and Go', () => {
+  const dir = makeTempDir();
+  try {
+    const cases = [
+      { file: 'app.test.js', code: `test${SKIP_TOKEN}('broken', () => {});\n`, id: 'test-skip' },
+      { file: 'app.test.js', code: `it${ONLY_TOKEN}('solo', () => {});\n`, id: 'test-only' },
+      { file: 'test_app.py', code: '@pytest.mark.' + 'skip\ndef test_a():\n    assert 1 + 1 == 2\n', id: 'pytest-skip' },
+      { file: path.join('tests', 'a.rs'), code: '#[test]\n#[ig' + 'nore]\nfn t() {}\n', id: 'rust-ignore' },
+      { file: 'a_test.go', code: 'package a\nfunc TestA(t *testing.T) { t.' + 'Skip("later") }\n', id: 'go-skip' },
+    ];
+
+    for (const c of cases) {
+      const res = evaluatePreTool(makeWrite(dir, path.join(dir, c.file), c.code), 'strict');
+      assert.equal(res.action, 'deny', `expected deny for ${c.id}`);
+      assert.ok(
+        res.findings.some((f) => f.id === c.id),
+        `expected finding id ${c.id}, got ${JSON.stringify(res.findings)}`
+      );
+    }
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('flags broad suppressions and allows targeted suppressions', () => {
+  const dir = makeTempDir();
+  try {
+    const denied = [
+      { file: 'src/a.ts', code: `// ${TS_IGNORE_TOKEN}\nconst x = 1;\n`, id: 'ts-ignore' },
+      { file: 'src/a.ts', code: `// ${TS_NOCHECK_TOKEN}\nconst x = 1;\n`, id: 'ts-nocheck' },
+      { file: 'src/a.py', code: `x: int = "bad"  ${PY_TYPE_IGNORE}\n`, id: 'bare-type-ignore' },
+      { file: 'src/lib.rs', code: `${RUST_ALLOW_WARN}\npub fn f() {}\n`, id: 'rust-allow-warnings' },
+      { file: 'src/a.js', code: `/* ${ESLINT_DISABLE} */\nconst x = 1;\n`, id: 'bare-eslint-disable' },
+    ];
+
+    for (const c of denied) {
+      const res = evaluatePreTool(makeWrite(dir, path.join(dir, c.file), c.code), 'strict');
+      assert.equal(res.action, 'deny', `expected deny for ${c.id}`);
+      assert.ok(res.findings.some((f) => f.id === c.id));
+    }
+
+    const allowed = [
+      { file: 'src/a.js', code: `// ${ESLINT_DISABLE}-next-line no-console\nconsole.log(1);\n` },
+      { file: 'src/a.py', code: `x: int = 1  ${PY_TYPE_IGNORE}[arg-type]\n` },
+    ];
+
+    for (const c of allowed) {
+      const res = evaluatePreTool(makeWrite(dir, path.join(dir, c.file), c.code), 'strict');
+      assert.equal(res.action, 'allow', `expected allow for ${c.code.trim()}`);
+      assert.equal(res.findings.length, 0);
+    }
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('flags misleading assertions and allows real assertions', () => {
+  const dir = makeTempDir();
+  try {
+    const bad = [
+      { file: 'app.test.js', code: 'expect(' + 'true).toBe(true);\n' },
+      { file: 'app.test.js', code: 'assert.strictEqual(' + '1, 1);\n' },
+      { file: 'test_app.py', code: 'def test_bad():\n    assert ' + 'True\n' },
+      { file: path.join('tests', 'a.rs'), code: '#[test]\nfn bad() { assert!(' + 'true); }\n' },
+    ];
+
+    for (const c of bad) {
+      const res = evaluatePreTool(makeWrite(dir, path.join(dir, c.file), c.code), 'strict');
+      assert.equal(res.action, 'deny', `expected deny for ${c.file}`);
+      assert.ok(res.findings.some((f) => f.category === 'misleading_assertion'));
+    }
+
+    const good = evaluatePreTool(
+      makeWrite(dir, path.join(dir, 'app.test.js'), 'assert.strictEqual(add(2, 3), 5);\n'),
+      'strict'
+    );
+    assert.equal(good.action, 'allow');
+    assert.equal(good.findings.length, 0);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('flags swallowed errors in tests including two-line Python except/pass', () => {
+  const dir = makeTempDir();
+  try {
+    const jsCatch = evaluatePreTool(
+      makeWrite(dir, path.join(dir, 'app.test.js'), 'try { run(); } catch' + ' (e) {}\n'),
+      'strict'
+    );
+    assert.equal(jsCatch.action, 'deny');
+    assert.ok(jsCatch.findings.some((f) => f.category === 'swallowed_error_in_test'));
+
+    const pySingle = evaluatePreTool(
+      makeWrite(dir, path.join(dir, 'test_app.py'), 'try:\n    run()\nexcept Exception: ' + 'pass\n'),
+      'strict'
+    );
+    assert.equal(pySingle.action, 'deny');
+    assert.ok(pySingle.findings.some((f) => f.id === 'py-except-pass'));
+
+    const pyTwoLine = evaluatePreTool(
+      makeWrite(dir, path.join(dir, 'test_app.py'), 'try:\n    run()\nexcept Exception:\n    ' + 'pass\n'),
+      'strict'
+    );
+    assert.equal(pyTwoLine.action, 'deny');
+    assert.ok(pyTwoLine.findings.some((f) => f.id === 'py-except-pass'));
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('multiset added-line precision allows untouched legacy skip and denies adding duplicate skip', () => {
+  const dir = makeTempDir();
+  try {
+    const skipLine = `test${SKIP_TOKEN}('legacy', () => {});`;
+    const filePath = path.join(dir, 'legacy.test.js');
+    fs.writeFileSync(filePath, `${skipLine}\nconst count = 1;\n`, 'utf8');
+
+    const untouched = evaluatePreTool(
+      makeWrite(dir, filePath, `${skipLine}\nconst count = 2;\n`),
+      'strict'
+    );
+    assert.equal(untouched.action, 'allow');
+
+    const duplicated = evaluatePreTool(
+      makeWrite(dir, filePath, `${skipLine}\n${skipLine}\nconst count = 2;\n`),
+      'strict'
+    );
+    assert.equal(duplicated.action, 'deny');
+    assert.ok(duplicated.findings.some((f) => f.id === 'test-skip'));
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('non-test files skip test-only rules and doc files are ignored', () => {
+  const dir = makeTempDir();
+  try {
+    const nonTest = evaluatePreTool(
+      makeWrite(dir, path.join(dir, 'src', 'helper.js'), `const x = item${SKIP_TOKEN}();\n`),
+      'strict'
+    );
+    assert.equal(nonTest.action, 'allow');
+
+    const md = evaluatePreTool(
+      makeWrite(dir, path.join(dir, 'notes.md'), `// ${TS_IGNORE_TOKEN}\ntest${SKIP_TOKEN}('x', () => {});\n`),
+      'strict'
+    );
+    assert.equal(md.action, 'allow');
+
+    const txt = evaluatePreTool(
+      makeWrite(dir, path.join(dir, 'notes.txt'), `/* ${ESLINT_DISABLE} */\n`),
+      'strict'
+    );
+    assert.equal(txt.action, 'allow');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('checks contract.json integrity for false done checks and emptied ensures', () => {
+  const dir = makeTempDir();
+  try {
+    const contractDir = path.join(dir, '.rattle');
+    fs.mkdirSync(contractDir, { recursive: true });
+    const contractPath = path.join(contractDir, 'contract.json');
+
+    fs.writeFileSync(
+      contractPath,
+      JSON.stringify({ status: 'open', checks: { unit: true, edge: false }, ensures: [] }, null, 2),
+      'utf8'
+    );
+
+    const falseDone = evaluatePreTool(
+      makeEdit(dir, contractPath, '"status": "open"', '"status": "done"'),
+      'strict'
+    );
+    assert.equal(falseDone.action, 'deny');
+    assert.equal(falseDone.isContractIssue, true);
+    assert.ok(falseDone.findings.some((f) => f.id === 'contract-done-with-false-checks'));
+
+    const withEnsures = JSON.stringify(
+      { status: 'open', ensures: [{ name: 'test', cmd: 'node -e "process.exit(0)"' }] },
+      null,
+      2
+    );
+    fs.writeFileSync(contractPath, withEnsures, 'utf8');
+
+    const emptiedOpen = evaluatePreTool(
+      makeWrite(dir, contractPath, JSON.stringify({ status: 'open', ensures: [] }, null, 2)),
+      'strict'
+    );
+    assert.equal(emptiedOpen.action, 'deny');
+    assert.ok(emptiedOpen.findings.some((f) => f.id === 'contract-ensures-emptied'));
+
+    const emptiedBlocked = evaluatePreTool(
+      makeWrite(dir, contractPath, JSON.stringify({ status: 'blocked', ensures: [] }, null, 2)),
+      'strict'
+    );
+    assert.equal(emptiedBlocked.action, 'allow');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('enforces mode matrix across off, lite, full, and strict', () => {
+  const dir = makeTempDir();
+  try {
+    const skipPayload = makeWrite(dir, path.join(dir, 'a.test.js'), `test${SKIP_TOKEN}('x', () => {});\n`);
+    assert.equal(evaluatePreTool(skipPayload, 'off').action, 'allow');
+    assert.equal(evaluatePreTool(skipPayload, 'lite').action, 'allow');
+    assert.equal(evaluatePreTool(skipPayload, 'full').action, 'warn');
+    assert.equal(evaluatePreTool(skipPayload, 'strict').action, 'deny');
+
+    const contractPath = path.join(dir, '.rattle', 'contract.json');
+    fs.mkdirSync(path.dirname(contractPath), { recursive: true });
+    fs.writeFileSync(
+      contractPath,
+      JSON.stringify({ status: 'open', checks: { a: false }, ensures: [] }, null, 2),
+      'utf8'
+    );
+    const badContract = makeEdit(dir, contractPath, '"status": "open"', '"status": "done"');
+    assert.equal(evaluatePreTool(badContract, 'off').action, 'allow');
+    assert.equal(evaluatePreTool(badContract, 'lite').action, 'warn');
+    assert.equal(evaluatePreTool(badContract, 'full').action, 'warn');
+    assert.equal(evaluatePreTool(badContract, 'strict').action, 'deny');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('OPEN_RATTLE_BYPASS=1 and OPEN_RATTLE_GUARD=0 bypass evaluation immediately', () => {
+  const dir = makeTempDir();
+  try {
+    const payload = makeWrite(dir, path.join(dir, 'a.test.js'), `test${SKIP_TOKEN}('x', () => {});\n`);
+    withEnv({ OPEN_RATTLE_BYPASS: '1', OPEN_RATTLE_GUARD: undefined }, () => {
+      assert.equal(evaluatePreTool(payload, 'strict').action, 'allow');
+    });
+    withEnv({ OPEN_RATTLE_BYPASS: undefined, OPEN_RATTLE_GUARD: '0' }, () => {
+      assert.equal(evaluatePreTool(payload, 'strict').action, 'allow');
+    });
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('CLI protocol handles Claude deny JSON, Codex stderr exit 2, --exit-on-deny, and malformed stdin', () => {
+  const dir = makeTempDir();
+  try {
+    const payload = JSON.stringify(
+      makeWrite(dir, path.join(dir, 'a.test.js'), `test${SKIP_TOKEN}('x', () => {});\n`)
+    );
+
+    const claudeRes = runGuardCli(payload, [], { OPEN_RATTLE_MODE: 'strict' });
+    assert.equal(claudeRes.status, 0);
+    const claudeJson = JSON.parse(claudeRes.stdout);
+    assert.equal(claudeJson.hookSpecificOutput.permissionDecision, 'deny');
+
+    const codexRes = runGuardCli(payload, [], { OPEN_RATTLE_MODE: 'strict', PLUGIN_DATA: dir });
+    assert.equal(codexRes.status, 2);
+    assert.match(codexRes.stderr, /open-rattle \(strict\)/);
+
+    const exitDenyRes = runGuardCli(payload, ['--exit-on-deny'], { OPEN_RATTLE_MODE: 'strict' });
+    assert.equal(exitDenyRes.status, 2);
+    const exitDenyJson = JSON.parse(exitDenyRes.stdout);
+    assert.equal(exitDenyJson.hookSpecificOutput.permissionDecision, 'deny');
+
+    const emptyRes = runGuardCli('', [], { OPEN_RATTLE_MODE: 'strict' });
+    assert.equal(emptyRes.status, 0);
+    assert.equal(emptyRes.stdout, '{}');
+
+    const badJsonRes = runGuardCli('{broken', [], { OPEN_RATTLE_MODE: 'strict' });
+    assert.equal(badJsonRes.status, 0);
+    assert.equal(badJsonRes.stdout, '{}');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});

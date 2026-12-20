@@ -1,0 +1,31 @@
+{
+  "name": "open-rattle",
+  "version": "0.2.0",
+  "description": "Contract-first engineering mode inspired by Anthropic's Rattle: lock requires/ensures/invariants before coding, keep a small trusted core, close open goals with real checks, and never fake a pass.",
+  "author": {
+    "name": "jjongguet",
+    "url": "https://github.com/jjongguet"
+  },
+  "homepage": "https://github.com/jjongguet/open-rattle",
+  "repository": "https://github.com/jjongguet/open-rattle",
+  "license": "Apache-2.0",
+  "skills": "./skills/",
+  "hooks": "./hooks/claude-codex-hooks.json",
+  "interface": {
+    "displayName": "open-rattle",
+    "shortDescription": "Contract-first engineering mode with requires/ensures gates.",
+    "longDescription": "Inspired by Anthropic's Rattle: state requires/ensures/invariants before coding, isolate a small trusted core, close every open goal with real checks, never cheat to get green, and end with a Verified / Open goals / Axioms verdict.",
+    "developerName": "jjongguet",
+    "category": "Productivity",
+    "capabilities": [
+      "Instructions",
+      "Lifecycle hooks"
+    ],
+    "websiteURL": "https://github.com/jjongguet/open-rattle",
+    "defaultPrompt": [
+      "Enable open-rattle full mode and lock requires/ensures/invariants before editing.",
+      "Draft an open-rattle spec for this change and list open goals and axioms.",
+      "Audit the current diff for weakened contracts, skipped tests, or hidden axioms."
+    ]
+  }
+}

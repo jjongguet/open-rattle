@@ -1,0 +1,188 @@
+"""Pure stdlib unittest suite for open-rattle Hermes Agent plugin."""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+ROOT_INIT = REPO_ROOT / "__init__.py"
+SHIM_INIT = REPO_ROOT / ".hermes-plugin" / "__init__.py"
+
+
+def _load_module(module_name: str, file_path: Path):
+    spec = importlib.util.spec_from_file_location(module_name, file_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load {module_name} from {file_path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+root_plugin = _load_module("open_rattle_root_test", ROOT_INIT)
+shim_plugin = _load_module("open_rattle_shim_test", SHIM_INIT)
+shim_root = sys.modules["open_rattle_root"]
+
+
+class _FakeCtx:
+    def __init__(self, allow_slash: bool = True):
+        self.skills = []
+        self.hooks = {}
+        self.commands = {}
+        self.allow_slash = allow_slash
+
+    def register_skill(self, **kwargs):
+        self.skills.append(kwargs)
+
+    def register_hook(self, name, fn):
+        self.hooks[name] = fn
+
+    def register_command(self, **kwargs):
+        self.commands[kwargs["name"]] = kwargs["handler"]
+
+    def check_slash_access(self, _event):
+        return self.allow_slash
+
+
+class HermesPluginTests(unittest.TestCase):
+    def setUp(self):
+        self._tmpdir = tempfile.TemporaryDirectory(prefix="open-rattle-hermes-")
+        self._saved_env = {
+            "XDG_CONFIG_HOME": os.environ.get("XDG_CONFIG_HOME"),
+            "OPEN_RATTLE_DEFAULT_MODE": os.environ.get("OPEN_RATTLE_DEFAULT_MODE"),
+        }
+        os.environ["XDG_CONFIG_HOME"] = self._tmpdir.name
+        os.environ.pop("OPEN_RATTLE_DEFAULT_MODE", None)
+        root_plugin._SESSION_MODES.clear()
+        shim_root._SESSION_MODES.clear()
+
+    def tearDown(self):
+        root_plugin._SESSION_MODES.clear()
+        shim_root._SESSION_MODES.clear()
+        for key, value in self._saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        self._tmpdir.cleanup()
+
+    def test_shim_reexports_root_symbols(self):
+        for symbol in (
+            "register",
+            "SKILL_COMMANDS",
+            "filter_skill_body_for_mode",
+            "build_injected_context",
+            "_pre_llm_call",
+            "rewrite_gateway_command",
+        ):
+            self.assertTrue(hasattr(shim_plugin, symbol), f"missing shim symbol: {symbol}")
+        self.assertEqual(len(shim_plugin.SKILL_COMMANDS), 5)
+
+    def test_filter_skill_body_for_mode(self):
+        sample = "\n".join(
+            [
+                "| **lite** | lite row |",
+                "| **full** | full row |",
+                "| **strict** | strict row |",
+                "| **off** | off row |",
+                '- lite: "lite ex"',
+                '- strict: "strict ex"',
+                "- normal bullet stays",
+            ]
+        )
+        filtered = root_plugin.filter_skill_body_for_mode(sample, "strict")
+        self.assertIn("| **strict** | strict row |", filtered)
+        self.assertNotIn("| **lite** | lite row |", filtered)
+        self.assertNotIn("| **full** | full row |", filtered)
+        self.assertNotIn("| **off** | off row |", filtered)
+        self.assertIn('- strict: "strict ex"', filtered)
+        self.assertNotIn('- lite: "lite ex"', filtered)
+        self.assertIn("- normal bullet stays", filtered)
+        self.assertEqual(root_plugin.filter_skill_body_for_mode(sample, "off"), "")
+
+    def test_build_injected_context_active_and_off(self):
+        ctx_strict = root_plugin.build_injected_context("strict")
+        self.assertTrue(ctx_strict.startswith("OPEN-RATTLE MODE ACTIVE — level: strict"))
+        self.assertIn("| **strict** |", ctx_strict)
+        self.assertNotIn("| **lite** |", ctx_strict)
+
+        ctx_off = root_plugin.build_injected_context("off")
+        self.assertTrue(ctx_off.startswith("OPEN-RATTLE MODE OFF"))
+
+    def test_pre_llm_call_replay_and_mode_switch_off(self):
+        # Missing history uses default ("full")
+        fresh = root_plugin._pre_llm_call(conversation_history=[], session_id="s1")
+        self.assertIn("OPEN-RATTLE MODE ACTIVE — level: full", fresh["context"])
+
+        # History already matching active mode skips reinjection (cache-stable replay)
+        strict_history = [{"api_content": "OPEN-RATTLE MODE ACTIVE — level: strict"}]
+        replayed = root_plugin._pre_llm_call(conversation_history=strict_history, session_id="s2")
+        self.assertEqual(replayed, {})
+
+        # Explicit mode switch differing from history reinjects the new mode
+        root_plugin._SESSION_MODES["s2"] = "lite"
+        changed = root_plugin._pre_llm_call(conversation_history=strict_history, session_id="s2")
+        self.assertIn("OPEN-RATTLE MODE ACTIVE — level: lite", changed["context"])
+
+        # Switching off emits OPEN-RATTLE MODE OFF marker when history was active
+        root_plugin._SESSION_MODES["s2"] = "off"
+        turned_off = root_plugin._pre_llm_call(conversation_history=strict_history, session_id="s2")
+        self.assertTrue(turned_off["context"].startswith("OPEN-RATTLE MODE OFF"))
+
+        # Already off in history skips reinjection
+        off_history = [{"api_content": "OPEN-RATTLE MODE OFF"}]
+        still_off = root_plugin._pre_llm_call(conversation_history=off_history, session_id="s2")
+        self.assertEqual(still_off, {})
+
+        # Default off with no explicit mode or history returns empty dict
+        os.environ["OPEN_RATTLE_DEFAULT_MODE"] = "off"
+        silent = root_plugin._pre_llm_call(conversation_history=[], session_id="s-off")
+        self.assertEqual(silent, {})
+
+    def test_rewrite_gateway_command_and_access_guard(self):
+        rewritten = root_plugin.rewrite_gateway_command("/open-rattle-audit diff")
+        self.assertIsNotNone(rewritten)
+        self.assertIn("Target: diff", rewritten)
+
+        denied_ctx = _FakeCtx(allow_slash=False)
+        self.assertIsNone(
+            root_plugin.rewrite_gateway_command("/open-rattle-audit diff", ctx=denied_ctx)
+        )
+        self.assertIsNone(
+            root_plugin.rewrite_gateway_command(
+                "/open-rattle-audit diff", event={"authorized": False}
+            )
+        )
+        self.assertIsNone(root_plugin.rewrite_gateway_command("/unrelated-command arg"))
+        self.assertIsNone(root_plugin.rewrite_gateway_command("plain message"))
+
+    def test_register_and_mode_command(self):
+        ctx = _FakeCtx()
+        shim_plugin.register(ctx)
+        self.assertEqual(len(ctx.skills), 6)
+        self.assertEqual(set(ctx.hooks.keys()), {"pre_llm_call", "pre_gateway_dispatch"})
+        self.assertEqual(len(ctx.commands), 6)
+        self.assertIn("open-rattle", ctx.commands)
+
+        mode_cmd = ctx.commands["open-rattle"]
+        self.assertIn("switched to: strict", mode_cmd("strict", session_id="sess-a"))
+        self.assertEqual(shim_root._SESSION_MODES["sess-a"], "strict")
+        self.assertIn("default mode set to: lite", mode_cmd("default lite", session_id="sess-a"))
+        self.assertEqual(shim_root.read_default_mode(), "lite")
+        self.assertIn("currently: strict", mode_cmd("status", session_id="sess-a"))
+        self.assertIn("switched to: off", mode_cmd("off", session_id="sess-a"))
+        self.assertIn("activated: lite", mode_cmd("", session_id="sess-a"))
+
+        dispatch = ctx.hooks["pre_gateway_dispatch"]
+        dispatched = dispatch({"text": "/open-rattle-spec auth"})
+        self.assertTrue(dispatched["rewritten"])
+        self.assertIn("Target: auth", dispatched["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()

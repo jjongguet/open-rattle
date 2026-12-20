@@ -1,0 +1,21 @@
+{
+  "name": "open-rattle",
+  "interface": {
+    "displayName": "open-rattle"
+  },
+  "plugins": [
+    {
+      "name": "open-rattle",
+      "source": {
+        "source": "git",
+        "url": "https://github.com/jjongguet/open-rattle.git",
+        "ref": "main"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

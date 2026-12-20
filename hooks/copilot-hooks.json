@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/rattle-activate.js\"",
+        "powershell": "node \"$env:PLUGIN_ROOT\\hooks\\rattle-activate.js\"",
+        "timeoutSec": 15
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/rattle-mode-tracker.js\"",
+        "powershell": "node \"$env:PLUGIN_ROOT\\hooks\\rattle-mode-tracker.js\"",
+        "timeoutSec": 15
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "node \"OPEN_RATTLE_DIR/hooks/rattle-activate.js\""
+      }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "node \"OPEN_RATTLE_DIR/hooks/rattle-mode-tracker.js\""
+      }
+    ],
+    "stop": [
+      {
+        "command": "node \"OPEN_RATTLE_DIR/hooks/rattle-ensures.js\""
+      }
+    ]
+  }
+}

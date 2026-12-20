@@ -1,0 +1,15 @@
+{
+  "name": "open-rattle",
+  "version": "0.2.0",
+  "description": "Contract-first engineering mode inspired by Anthropic's Rattle: lock requires/ensures/invariants before coding, keep a small trusted core, close open goals with real checks, and never fake a pass.",
+  "author": {
+    "name": "jjongguet",
+    "url": "https://github.com/jjongguet"
+  },
+  "homepage": "https://github.com/jjongguet/open-rattle",
+  "repository": "https://github.com/jjongguet/open-rattle",
+  "license": "Apache-2.0",
+  "commands": "commands/",
+  "skills": "skills/",
+  "hooks": "hooks/copilot-hooks.json"
+}
