@@ -1,0 +1,32 @@
+name: Discord Alerts
+
+on:
+  pull_request_target:
+    types: [closed]
+  issues:
+    types: [opened]
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ["CI", "Release"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      # Strictly check out trusted default branch code — never pull_request.head!
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Send Discord OSS alert
+        env:
+          DISCORD_WEBHOOK_URL_OPEN_RATTLE: ${{ secrets.DISCORD_WEBHOOK_URL_OPEN_RATTLE }}
+        run: node scripts/discord-notify.js --github-event
