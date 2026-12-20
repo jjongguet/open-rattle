@@ -1,0 +1,30 @@
+name: PR Governance
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      # Strictly check out trusted default branch code — never pull_request.head!
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Evaluate owner-approval-gate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER_LOGIN: jjongguet
+          DISCORD_WEBHOOK_URL_OPEN_RATTLE: ${{ secrets.DISCORD_WEBHOOK_URL_OPEN_RATTLE }}
+        run: node scripts/pr-governance.js
