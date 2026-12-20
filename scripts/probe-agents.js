@@ -130,7 +130,7 @@ const AGENT_SPECS = [
     ],
     binaries: ['agy', 'antigravity'],
     native_install_supported: false,
-    install_cmd: `agy plugin install ${REPO_SLUG}`,
+    install_cmd: `git clone ${REPO_URL} ~/.local/share/open-rattle && agy plugin install ~/.local/share/open-rattle`,
   },
   {
     id: 'windsurf',

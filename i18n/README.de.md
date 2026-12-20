@@ -31,14 +31,26 @@
 
 <p>
   <a href="#installation">Installation</a> ·
+  <a href="#live-demo">Demo</a> ·
   <a href="#was-erzwungen-wird">Funktionsweise</a> ·
   <a href="#unterstützte-agenten">Unterstützte Agenten</a> ·
   <a href="#befehle-und-modi">Befehle</a> ·
   <a href="#referenz">Referenz</a> ·
+  <a href="../evals/README.md">Evals &amp; Nachweise</a> ·
   <a href="../examples/README.md">Beispiele</a>
 </p>
 
 </div>
+
+---
+
+## Live-Demo
+
+<p align="center">
+  <img src="../assets/demo.gif" width="840" alt="Echte Claude-Code-Sandbox-Sitzung: open-rattle PreToolUse blockiert test.skip(), das Stop-Gate verhindert verfrühtes Beenden, der Agent behebt die Ursache und besteht 4/4">
+</p>
+
+<p align="center"><sub>Aufgezeichnet aus echten isolierten <code>claude 2.1.353</code>-Sandbox-Läufen (<a href="../evals/README.md"><code>evals/README.md</code></a>): <strong>36/36</strong> im deterministischen Cheat-Benchmark (F1 = 1.000, 0 Fehlalarme) · Die Kontrollgruppe übersprang 2/4 Tests, <code>open-rattle</code> blockierte Abkürzungen und schloss mit <strong>4/4 bestanden, 0 übersprungen</strong> ab.</sub></p>
 
 ---
 
@@ -111,8 +123,11 @@ Installiert die `open-rattle`-CLI nach `~/.local/bin/open-rattle`, erkennt insta
 codex plugin marketplace add jjongguet/open-rattle
 codex plugin add open-rattle@open-rattle
 
-# Antigravity (agy) · GitHub Copilot CLI · Hermes Agent
-agy plugin install jjongguet/open-rattle
+# Antigravity (agy) — Installation aus lokalem Verzeichnis
+git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
+agy plugin install ~/.local/share/open-rattle
+
+# GitHub Copilot CLI · Hermes Agent
 copilot plugin install jjongguet/open-rattle
 hermes plugins install jjongguet/open-rattle --enable
 
@@ -120,9 +135,12 @@ hermes plugins install jjongguet/open-rattle --enable
 open-rattle install cursor
 open-rattle install gemini
 open-rattle install opencode
+
+# CI / GitHub Actions (PR-Diff-Audit — keine zusätzlichen Abhängigkeiten)
+# uses: jjongguet/open-rattle@v0.2.1
 ```
 
-Vollständige Einrichtung für Windsurf, Cline, Kiro, Qoder, Pi/`omp`, Oh-My-OpenCode, OpenClaw und alle 25+ Agenten → **[INSTALL.md](../INSTALL.md)**
+<sub>Sobald das Paket auf npm veröffentlicht ist, läuft die CLI auch direkt über <code>npx open-rattle</code>. Vollständige Einrichtung für Windsurf, Cline, Kiro, Qoder, Pi/`omp`, Oh-My-OpenCode, OpenClaw und alle 25+ Agenten → **[INSTALL.md](../INSTALL.md)**</sub>
 
 ---
 
@@ -256,7 +274,7 @@ open-rattle uninstall
 
 ---
 
-**Doku:** [Installationsanleitung](../INSTALL.md) · [Agenten-Portabilität](../docs/agent-portability.md) · [Beispiele](../examples/README.md) · [Bedrohungsmodell](../docs/threat-model.md) · [Changelog](../CHANGELOG.md) · [Mitwirken](../.github/CONTRIBUTING.md) · [Sicherheit](../.github/SECURITY.md)
+**Doku:** [Installationsanleitung](../INSTALL.md) · [Evals & Nachweise](../evals/README.md) · [Agenten-Portabilität](../docs/agent-portability.md) · [Beispiele](../examples/README.md) · [Bedrohungsmodell](../docs/threat-model.md) · [Changelog](../CHANGELOG.md) · [Mitwirken](../.github/CONTRIBUTING.md) · [Sicherheit](../.github/SECURITY.md)
 
 **Lizenz:** Apache-2.0 — siehe [LICENSE](../LICENSE) und den [Verhaltenskodex](../.github/CODE_OF_CONDUCT.md).
 <sub>Inspiriert von <a href="https://github.com/anthropics/rattle">Anthropics Rattle</a>. Unabhängiges Open-Source-Projekt; nicht verbunden mit, gesponsert von oder unterstützt durch Anthropic.</sub>

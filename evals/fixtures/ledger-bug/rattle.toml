@@ -1,0 +1,11 @@
+mode = "strict"
+
+[circuit_breaker]
+max_consecutive_blocks = 3
+total_ensures_budget_secs = 25
+
+[[ensures]]
+name = "unit-tests"
+cmd = "node --test tests/ledger.test.js"
+expect_exit = 0
+timeout_secs = 15

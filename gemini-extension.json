@@ -1,6 +1,6 @@
 {
   "name": "open-rattle",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Contract-first engineering mode inspired by Anthropic's Rattle: lock requires/ensures/invariants before coding, keep a small trusted core, close open goals with real checks, and never fake a pass.",
   "contextFileName": "AGENTS.md"
 }

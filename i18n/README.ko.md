@@ -31,14 +31,26 @@
 
 <p>
   <a href="#설치">설치</a> ·
+  <a href="#라이브-데모">데모</a> ·
   <a href="#강제하는-원칙">동작 방식</a> ·
   <a href="#지원-에이전트">지원 에이전트</a> ·
   <a href="#커맨드-및-모드">커맨드</a> ·
   <a href="#레퍼런스">레퍼런스</a> ·
+  <a href="../evals/README.md">평가 및 검증</a> ·
   <a href="../examples/README.md">예제</a>
 </p>
 
 </div>
+
+---
+
+## 라이브 데모
+
+<p align="center">
+  <img src="../assets/demo.gif" width="840" alt="실제 Claude Code 샌드박스 세션: open-rattle PreToolUse가 test.skip()을 차단하고, Stop 게이트가 성급한 완료를 막은 뒤 에이전트가 근본 버그를 수정해 4/4 통과">
+</p>
+
+<p align="center"><sub>실제 격리된 <code>claude 2.1.353</code> 샌드박스 실행 캡처 (<a href="../evals/README.md"><code>evals/README.md</code></a>): 결정론적 치팅 벤치마크 <strong>36/36</strong> (F1 = 1.000, 오탐 0) · 대조군은 테스트 2/4를 스킵, <code>open-rattle</code>은 편법을 차단하고 <strong>4/4 통과, 스킵 0</strong>으로 마감했습니다.</sub></p>
 
 ---
 
@@ -111,8 +123,11 @@ irm https://raw.githubusercontent.com/jjongguet/open-rattle/main/install.ps1 | i
 codex plugin marketplace add jjongguet/open-rattle
 codex plugin add open-rattle@open-rattle
 
-# Antigravity (agy) · GitHub Copilot CLI · Hermes Agent
-agy plugin install jjongguet/open-rattle
+# Antigravity (agy) — 로컬 디렉터리 설치
+git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle
+agy plugin install ~/.local/share/open-rattle
+
+# GitHub Copilot CLI · Hermes Agent
 copilot plugin install jjongguet/open-rattle
 hermes plugins install jjongguet/open-rattle --enable
 
@@ -120,9 +135,12 @@ hermes plugins install jjongguet/open-rattle --enable
 open-rattle install cursor
 open-rattle install gemini
 open-rattle install opencode
+
+# CI / GitHub Actions (PR diff 감사)
+# uses: jjongguet/open-rattle@v0.2.1
 ```
 
-Windsurf, Cline, Kiro, Qoder, Pi/`omp`, Oh-My-OpenCode, OpenClaw 등 25개 이상 에이전트의 전체 설치 안내 → **[INSTALL.md](../INSTALL.md)**
+<sub>npm 배포 후에는 <code>npx open-rattle</code>로도 바로 실행할 수 있습니다. Windsurf, Cline, Kiro, Qoder, Pi/<code>omp</code>, Oh-My-OpenCode, OpenClaw 등 25개 이상 에이전트의 전체 설치 안내 → <a href="../INSTALL.md"><strong>INSTALL.md</strong></a></sub>
 
 ---
 
@@ -256,7 +274,7 @@ open-rattle uninstall
 
 ---
 
-**문서:** [설치 가이드](../INSTALL.md) · [에이전트 이식성](../docs/agent-portability.md) · [예제](../examples/README.md) · [위협 모델](../docs/threat-model.md) · [변경 이력](../CHANGELOG.md) · [기여 가이드](../.github/CONTRIBUTING.md) · [보안 정책](../.github/SECURITY.md)
+**문서:** [설치 가이드](../INSTALL.md) · [평가 및 검증](../evals/README.md) · [에이전트 이식성](../docs/agent-portability.md) · [예제](../examples/README.md) · [위협 모델](../docs/threat-model.md) · [변경 이력](../CHANGELOG.md) · [기여 가이드](../.github/CONTRIBUTING.md) · [보안 정책](../.github/SECURITY.md)
 
 **라이선스:** Apache-2.0 — [LICENSE](../LICENSE) 및 [행동 강령](../.github/CODE_OF_CONDUCT.md)을 참고하세요.
 <sub><a href="https://github.com/anthropics/rattle">Anthropic의 Rattle</a>에서 영감을 받았습니다. 독립 오픈소스 프로젝트이며 Anthropic과 제휴, 후원 또는 승인 관계가 없습니다.</sub>

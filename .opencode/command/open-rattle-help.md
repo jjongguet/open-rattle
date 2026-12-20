@@ -1,8 +1,8 @@
 ---
-description: Show the open-rattle v0.2.0 quick reference (modes, 6 commands, contracts, hooks, env vars).
+description: Show the open-rattle v0.2.1 quick reference (modes, 6 commands, contracts, hooks, env vars).
 ---
 
-Display the crisp open-rattle v0.2.0 (`@jjongguet/open-rattle`, Apache-2.0) quick reference.
+Display the crisp open-rattle v0.2.1 (`open-rattle`, Apache-2.0) quick reference.
 
 Arguments: $ARGUMENTS
 

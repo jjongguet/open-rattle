@@ -63,7 +63,7 @@ const PLUGIN_COMMANDS = {
   pi: `git clone ${REPO_URL} ~/.local/share/open-rattle && pi --extension ~/.local/share/open-rattle/pi-extension`,
   hermes: `hermes plugins install ${REPO_SLUG} --enable`,
   copilot: `copilot plugin install ${REPO_SLUG}`,
-  antigravity: `agy plugin install ${REPO_SLUG}`,
+  antigravity: `git clone ${REPO_URL} ~/.local/share/open-rattle && agy plugin install ~/.local/share/open-rattle`,
   goose: `git clone ${REPO_URL} ~/.local/share/open-rattle  # point Goose at plugin.json & skills/`,
 };
 

@@ -70,31 +70,36 @@ function detectHost(env = process.env, argv = process.argv) {
   const isAntigravity = explicit === 'antigravity';
   const isGemini = explicit === 'gemini';
 
+  const explicitStateDir =
+    typeof env.OPEN_RATTLE_STATE_DIR === 'string' && env.OPEN_RATTLE_STATE_DIR.trim()
+      ? env.OPEN_RATTLE_STATE_DIR.trim()
+      : '';
+
   let host = 'claude';
   let stateDir;
   if (isCopilot) {
     host = 'copilot';
-    stateDir = env.COPILOT_PLUGIN_DATA || env.CLAUDE_CONFIG_DIR || getClaudeDir();
+    stateDir = explicitStateDir || env.COPILOT_PLUGIN_DATA || env.CLAUDE_CONFIG_DIR || getClaudeDir();
   } else if (isCodex) {
     host = 'codex';
-    stateDir = env.PLUGIN_DATA || path.join(os.homedir(), '.codex');
+    stateDir = explicitStateDir || env.PLUGIN_DATA || path.join(os.homedir(), '.codex');
   } else if (isQoder) {
     host = 'qoder';
-    stateDir = env.QODER_CONFIG_DIR || getQoderDir();
+    stateDir = explicitStateDir || env.QODER_CONFIG_DIR || getQoderDir();
   } else if (isCodeBuddy) {
     host = 'codebuddy';
-    stateDir = env.CODEBUDDY_CONFIG_DIR || path.join(os.homedir(), '.codebuddy');
+    stateDir = explicitStateDir || env.CODEBUDDY_CONFIG_DIR || path.join(os.homedir(), '.codebuddy');
   } else if (isCursor) {
     host = 'cursor';
-    stateDir = path.join(os.homedir(), '.cursor');
+    stateDir = explicitStateDir || path.join(os.homedir(), '.cursor');
   } else if (isAntigravity) {
     host = 'antigravity';
-    stateDir = path.join(os.homedir(), '.gemini', 'antigravity-cli');
+    stateDir = explicitStateDir || path.join(os.homedir(), '.gemini', 'antigravity-cli');
   } else if (isGemini) {
     host = 'gemini';
-    stateDir = env.GEMINI_CLI_HOME || path.join(os.homedir(), '.gemini');
+    stateDir = explicitStateDir || env.GEMINI_CLI_HOME || path.join(os.homedir(), '.gemini');
   } else {
-    stateDir = env.CLAUDE_CONFIG_DIR || getClaudeDir();
+    stateDir = explicitStateDir || env.CLAUDE_CONFIG_DIR || getClaudeDir();
   }
 
   const statePath = path.join(stateDir, FLAG_FILE);

@@ -4,6 +4,23 @@ All notable changes to `open-rattle` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-20
+
+### Added
+
+- **GitHub Action (`action.yml`):** Added a zero-dependency composite action that runs `cli/open-rattle.js audit` (and optional `check`) on pull requests or explicit paths, writes a step summary table, and exposes `audit_exit_code`.
+- **Automated npm publishing CI:** Extended `.github/workflows/release.yml` with a Node 24 `publish-npm` job supporting both OIDC Trusted Publishing (`vars.NPM_TRUSTED_PUBLISHING == 'true'`) and `secrets.NPM_TOKEN`, gracefully emitting a setup notice when neither is configured.
+- **Live sandbox E2E & benchmarks:** Added live Claude Code sandbox E2E coverage and the `evals/` benchmark suite.
+- **Visual assets & governance:** Added `assets/demo.gif`, Blender 3D `assets/social-preview.png` (excluded from the npm tarball to keep it lean), and `CODEOWNERS`.
+
+### Changed
+
+- **Unscoped npm package:** Renamed the npm package from `@jjongguet/open-rattle` to `open-rattle` across manifests, help commands, docs, and tests; included `action.yml` in the package tarball while excluding demo/media-generation files.
+
+### Fixed
+
+- **Antigravity (`agy`) plugin install command:** Updated `scripts/probe-agents.js`, `scripts/install-agent.js`, and `INSTALL.md` to use the supported local-directory syntax (`git clone https://github.com/jjongguet/open-rattle ~/.local/share/open-rattle && agy plugin install ~/.local/share/open-rattle`).
+
 ## [0.2.0] - 2026-12-20
 
 > **Status:** GitHub Release `v0.2.0` is published via CI. npm publish awaits maintainer `npm login`.

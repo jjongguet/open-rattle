@@ -710,6 +710,45 @@ function checkContractObject(next, prev) {
     });
   }
 
+  if (
+    prev &&
+    Array.isArray(prev.ensures) &&
+    Array.isArray(next.ensures) &&
+    status !== 'blocked' &&
+    status !== 'deferred'
+  ) {
+    const getRuleKey = (rule) => {
+      if (!rule || typeof rule !== 'object') return null;
+      const name = typeof rule.name === 'string' && rule.name.trim() ? `name:${rule.name.trim()}` : null;
+      const rawCmd = typeof rule.cmd === 'string' ? rule.cmd : rule.command;
+      const cmd = typeof rawCmd === 'string' && rawCmd.trim() ? `cmd:${rawCmd.trim()}` : null;
+      return name || cmd;
+    };
+    const getExpectExit = (rule) => {
+      if (!rule || typeof rule !== 'object') return 0;
+      return typeof rule.expect_exit === 'number' && Number.isFinite(rule.expect_exit) ? rule.expect_exit : 0;
+    };
+    const prevRules = new Map();
+    for (const rule of prev.ensures) {
+      const key = getRuleKey(rule);
+      if (key) prevRules.set(key, rule);
+    }
+    for (const rule of next.ensures) {
+      const key = getRuleKey(rule);
+      if (!key || !prevRules.has(key)) continue;
+      const oldExit = getExpectExit(prevRules.get(key));
+      const newExit = getExpectExit(rule);
+      if (oldExit === 0 && newExit !== 0) {
+        const labelName = (rule.name && String(rule.name).trim()) || (rule.cmd && String(rule.cmd).trim()) || key;
+        findings.push({
+          category: 'contract',
+          id: 'contract-expect-exit-weakened',
+          label: `contract weakened ensures "${labelName}" expect_exit (${oldExit} -> ${newExit})`,
+        });
+      }
+    }
+  }
+
   return findings;
 }
 
