@@ -70,6 +70,15 @@ Security and correctness claims depend on these external assumptions outside `op
 3. **User-trusted `ensures` commands:** Any command configured under `[[ensures]]` in `rattle.toml` runs with the user's local privileges inside the repository; only run contracts from trusted repositories.
 4. **Independent CI enforcement:** PreToolUse/Stop hooks shorten feedback loops locally; repository branch protection and CI remain the authoritative merge gate.
 
+## 6. Repository Governance & Alerting
+
+`jjongguet/open-rattle` enforces a two-track PR merge policy on `main` via `.github/workflows/pr-governance.yml` and [`scripts/pr-governance.js`](../scripts/pr-governance.js):
+
+- **Owner internal PRs** (`@jjongguet` from `jjongguet/open-rattle`): required commit status `owner-approval-gate` auto-passes (`success`), while 3-OS CI (`check (ubuntu-latest)`, `check (macos-latest)`, `check (windows-latest)`), `strict: true`, and conversation resolution remain mandatory.
+- **External / fork PRs** (any other author or fork head repository): `owner-approval-gate` stays `failure` until `@jjongguet` submits an explicit `APPROVED` review on the exact current `head.sha`. New pushes invalidate prior approvals, and `CHANGES_REQUESTED` / `DISMISSED` revokes back to `failure`.
+- **Untrusted code isolation:** Governance and Discord alert workflows run strictly from trusted `main` on `pull_request_target` / `pull_request_review` and never check out `pull_request.head` or interpolate untrusted PR titles into shell commands.
+- **Discord OSS alerts:** `.github/workflows/discord-alerts.yml` and [`scripts/discord-notify.js`](../scripts/discord-notify.js) send fail-open, mention-sanitized notifications to `#product-logs-open-rattle` (`DISCORD_WEBHOOK_URL_OPEN_RATTLE`) on external PR approval requests/approvals, PR merges to `main`, new issues, published releases, and `CI`/`Release` failures on `main`.
+
 ## Reporting Vulnerabilities
 
 See [`SECURITY.md`](../.github/SECURITY.md) for responsible disclosure instructions.
