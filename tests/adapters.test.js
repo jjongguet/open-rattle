@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { spawnSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const BIN = path.join(ROOT, 'bin', 'open-rattle.js');
@@ -15,7 +15,7 @@ const cursorHooks = require(path.join(ROOT, 'scripts', 'cursor-hooks.js'));
 const { JSON_MANIFESTS, checkManifests } = require(path.join(ROOT, 'scripts', 'check-manifests.js'));
 const { checkDocLinks, slugifyHeading } = require(path.join(ROOT, 'scripts', 'check-doc-links.js'));
 const { AGENT_SPECS, probeAgents } = require(path.join(ROOT, 'scripts', 'probe-agents.js'));
-const { installAgent } = require(path.join(ROOT, 'scripts', 'install-agent.js'));
+const { RULE_TARGETS, installAgent } = require(path.join(ROOT, 'scripts', 'install-agent.js'));
 const { parseCommandFile, parseSkillFile, parseFrontmatter } = require(
   path.join(ROOT, '.opencode', 'plugins', 'open-rattle-frontmatter.cjs')
 );
@@ -146,6 +146,130 @@ test('probe-agents.js returns all 16 agents with exact shape using injected file
   assert.equal(byId.get('qoder').installed, true);
   assert.ok(byId.get('qoder').evidence.includes('env:QODER_CONFIG_DIR'));
   assert.equal(byId.get('goose').installed, false);
+  assert.equal(byId.get('opencode').native_install_supported, true);
+  assert.equal(byId.get('opencode').install_cmd, 'open-rattle install opencode');
+});
+
+test('installAgent(opencode) manages shim lifecycle and generates importable ESM plugin', async () => {
+  const dir = makeTempDir('open-rattle-opencode-shim-');
+  try {
+    const expectedTarget = path.join(dir, '.opencode', 'plugins', 'open-rattle.mjs');
+
+    const dry = installAgent('opencode', { cwd: dir, project: true, dryRun: true });
+    assert.equal(dry.status, 'dry-run');
+    assert.equal(dry.would_overwrite, false);
+    assert.equal(dry.target, expectedTarget);
+    assert.equal(fs.existsSync(expectedTarget), false);
+
+    const installed = installAgent('opencode', { cwd: dir, project: true });
+    assert.equal(installed.status, 'installed');
+    assert.equal(installed.target, expectedTarget);
+    assert.equal(fs.existsSync(expectedTarget), true);
+    const firstContent = fs.readFileSync(expectedTarget, 'utf8');
+    assert.ok(firstContent.includes('// Installed by open-rattle'));
+
+    fs.writeFileSync(expectedTarget, '// custom shim\n', 'utf8');
+    const skipped = installAgent('opencode', { cwd: dir, project: true });
+    assert.equal(skipped.status, 'skipped');
+    assert.equal(fs.readFileSync(expectedTarget, 'utf8'), '// custom shim\n');
+
+    const forced = installAgent('opencode', { cwd: dir, project: true, force: true });
+    assert.equal(forced.status, 'installed');
+    assert.equal(forced.overwritten, true);
+    assert.ok(fs.readFileSync(expectedTarget, 'utf8').includes('// Installed by open-rattle'));
+
+    const mod = await import(pathToFileURL(forced.target).href);
+    assert.equal(mod.default.id, 'open-rattle');
+    assert.equal(typeof mod.default.setup, 'function');
+    assert.equal(typeof mod.default.server, 'function');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('check-doc-links.js flags broken HTML img/source/anchor refs while ignoring fenced code blocks', () => {
+  const dir = makeTempDir('open-rattle-doc-html-');
+  try {
+    fs.writeFileSync(
+      path.join(dir, 'README.md'),
+      [
+        '# Heading',
+        '',
+        '<img src="./missing.png">',
+        '<source srcset="./also-missing.svg 2x">',
+        '<a href="#missing-heading">x</a>',
+        '',
+        '```html',
+        '<img src="./ignored.png">',
+        '```',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+    const report = checkDocLinks(dir);
+    assert.equal(report.errors.length, 3, `Expected 3 HTML link errors, got:\n${report.errors.join('\n')}`);
+    assert.ok(report.errors.some((e) => e.includes('missing.png')), `missing.png not flagged: ${report.errors.join('; ')}`);
+    assert.ok(report.errors.some((e) => e.includes('also-missing.svg')), `also-missing.svg not flagged: ${report.errors.join('; ')}`);
+    assert.ok(report.errors.some((e) => e.includes('#missing-heading')), `#missing-heading not flagged: ${report.errors.join('; ')}`);
+    assert.equal(report.errors.some((e) => e.includes('ignored.png')), false, `fenced code block should be ignored: ${report.errors.join('; ')}`);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('npm pack tarball includes RULE_TARGETS sources, required assets/files, and no python caches', () => {
+  const npmExecPath = process.env.npm_execpath;
+  const useNpmExecPath = npmExecPath && /\.(c|m)?js$/i.test(npmExecPath) && fs.existsSync(npmExecPath);
+  const raw = useNpmExecPath
+    ? execFileSync(process.execPath, [npmExecPath, 'pack', '--dry-run', '--json'], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        timeout: 30000,
+      })
+    : execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['pack', '--dry-run', '--json'], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        timeout: 30000,
+        shell: process.platform === 'win32',
+      });
+
+  const parsed = JSON.parse(raw);
+  // npm <=11 returns an array ([{ files }]), npm 12+ returns an object map ({ pkgName: { files } }).
+  const pkgEntry = Array.isArray(parsed)
+    ? parsed[0]
+    : parsed && typeof parsed === 'object'
+      ? parsed['@jjongguet/open-rattle'] || Object.values(parsed)[0]
+      : null;
+  assert.ok(
+    pkgEntry && Array.isArray(pkgEntry.files),
+    `Unexpected npm pack --dry-run --json shape: ${raw.slice(0, 200)}`
+  );
+  const packedPaths = new Set(pkgEntry.files.map((f) => f.path.replace(/\\/g, '/')));
+
+  for (const [targetName, spec] of Object.entries(RULE_TARGETS)) {
+    const normalizedSource = spec.source.replace(/\\/g, '/');
+    assert.ok(
+      packedPaths.has(normalizedSource),
+      `RULE_TARGETS[${targetName}] source missing from npm tarball: ${normalizedSource}`
+    );
+  }
+
+  const requiredFiles = [
+    'assets/icon.png',
+    '.claude-plugin/icon.png',
+    'bin/open-rattle.js',
+    'scripts/probe-agents.js',
+    'scripts/install-agent.js',
+    'after-install.md',
+    '__init__.py',
+    'plugin.yaml',
+  ];
+  for (const relPath of requiredFiles) {
+    assert.ok(packedPaths.has(relPath), `required file missing from npm tarball: ${relPath}`);
+  }
+
+  const badPyEntries = Array.from(packedPaths).filter((p) => /__pycache__|\.pyc$/.test(p));
+  assert.deepEqual(badPyEntries, []);
 });
 
 test('install-agent.js supports dry-run, write, skip without force, overwrite with force, manual, cursor, and auto', () => {

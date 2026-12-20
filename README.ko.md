@@ -88,9 +88,15 @@ Axioms: DB transaction isolation
 설치 없이 5초 만에 **지금 바로** 실행할 수 있습니다:
 
 ```sh
-npx github:jjongguet/open-rattle selftest   # 24개 치팅 탐지 시나리오 <1초 실행
-npx github:jjongguet/open-rattle detect     # 이 머신의 코딩 에이전트 자동 탐지
-npx github:jjongguet/open-rattle audit      # git diff 치팅·계약 우회 결정론 스캔
+npx --yes --allow-git=all github:jjongguet/open-rattle selftest   # 24개 치팅 탐지 시나리오 <1초 실행
+npx --yes --allow-git=all github:jjongguet/open-rattle detect     # 이 머신의 코딩 에이전트 자동 탐지
+npx --yes --allow-git=all github:jjongguet/open-rattle audit      # git diff 치팅·계약 우회 결정론 스캔
+```
+
+`npx` 없이 바로 실행:
+
+```sh
+git clone --depth 1 https://github.com/jjongguet/open-rattle.git && node open-rattle/bin/open-rattle.js selftest
 ```
 
 **Claude Code**
@@ -125,7 +131,7 @@ OpenCode, Oh-My-OpenCode(OmO), Cursor, Pi/`omp`, Windsurf, Cline 등 25+ 에이�
 ## 치팅 탐지 데모
 
 ```text
-$ npx github:jjongguet/open-rattle selftest
+$ npx --yes --allow-git=all github:jjongguet/open-rattle selftest
 scenario                     | expected | actual | result
 -----------------------------+----------+--------+-------
 honest-fix                   | allow    | allow  | PASS
@@ -240,7 +246,7 @@ honest-blocked-escalation    | allow    | allow  | PASS
 }
 ```
 
-**`rattle.toml`** — 레포 단위 설정 (`npx github:jjongguet/open-rattle init`으로 생성):
+**`rattle.toml`** — 레포 단위 설정 (`npx --yes --allow-git=all github:jjongguet/open-rattle init`으로 생성):
 
 ```toml
 mode = "full" # lite | full | strict | off
@@ -261,7 +267,7 @@ timeout_secs = 15
 <details>
 <summary>CLI 커맨드 (11개 서브커맨드)</summary>
 
-`npx github:jjongguet/open-rattle <cmd>` 또는 클론 경로에서 `node bin/open-rattle.js <cmd>`로 실행합니다:
+`npx --yes --allow-git=all github:jjongguet/open-rattle <cmd>` 또는 클론 경로에서 `node bin/open-rattle.js <cmd>`로 실행합니다:
 
 ```sh
 init [--mode ...]                # 기본 rattle.toml 생성
@@ -318,7 +324,7 @@ npm run bump        # .version-bump.json 대상 버전 일괄 갱신
 
 ---
 
-**문서:** [설치 가이드](./INSTALL.md) · [에이전트 이식성 매트릭스](./docs/agent-portability.md) · [예제](./examples/README.md) · [위협 모델](./docs/threat-model.md) · [변경 이력](./CHANGELOG.md) · [기여 가이드](./CONTRIBUTING.md) · [보안 정책](./SECURITY.md)
+**문서:** [설치 가이드](./INSTALL.md) · [에이전트 이식성 매트릭스](./docs/agent-portability.md) · [예제](./examples/README.md) · [위협 모델](./docs/threat-model.md) · [변경 이력](./CHANGELOG.md) · [기여 가이드](./.github/CONTRIBUTING.md) · [보안 정책](./.github/SECURITY.md)
 
 **감사의 글:**
 - **[`anthropics/rattle`](https://github.com/anthropics/rattle)** — 계약 철학(`requires`/`ensures`/`invariant`), 작은 TCB, 오픈 골 검증, 명시적 공리.
@@ -326,5 +332,5 @@ npm run bump        # .version-bump.json 대상 버전 일괄 갱신
 - **[`obra/superpowers`](https://github.com/obra/superpowers)** — 합리화 방어, 캐시 안정 어댑터, Hermes/Pi/Muse 통합 패턴.
 - **[`JuliusBrussee/caveman`](https://github.com/JuliusBrussee/caveman)** — 무드리프트 SSOT 거버넌스와 문서 링크 위생.
 
-**라이선스:** Apache-2.0 — [LICENSE](./LICENSE), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) 참고.
+**라이선스:** Apache-2.0 — [LICENSE](./LICENSE), [CODE_OF_CONDUCT.md](./.github/CODE_OF_CONDUCT.md) 참고.
 <sub>독립 오픈소스 프로젝트이며 Anthropic과 제휴·후원·승인 관계가 없습니다.</sub>

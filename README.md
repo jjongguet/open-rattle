@@ -88,9 +88,15 @@ Axioms: DB transaction isolation
 Try it in 5 seconds — works **today** from GitHub with zero setup:
 
 ```sh
-npx github:jjongguet/open-rattle selftest   # watch 24 cheats get caught in <1s
-npx github:jjongguet/open-rattle detect     # auto-detect installed coding agents
-npx github:jjongguet/open-rattle audit      # scan your git diff for cheats & bypasses
+npx --yes --allow-git=all github:jjongguet/open-rattle selftest   # watch 24 cheats get caught in <1s
+npx --yes --allow-git=all github:jjongguet/open-rattle detect     # auto-detect installed coding agents
+npx --yes --allow-git=all github:jjongguet/open-rattle audit      # scan your git diff for cheats & bypasses
+```
+
+Or without `npx`:
+
+```sh
+git clone --depth 1 https://github.com/jjongguet/open-rattle.git && node open-rattle/bin/open-rattle.js selftest
 ```
 
 **Claude Code**
@@ -125,7 +131,7 @@ OpenCode, Oh-My-OpenCode (OmO), Cursor, Pi/`omp`, Windsurf, Cline, and all 25+ a
 ## See It Catch Cheats
 
 ```text
-$ npx github:jjongguet/open-rattle selftest
+$ npx --yes --allow-git=all github:jjongguet/open-rattle selftest
 scenario                     | expected | actual | result
 -----------------------------+----------+--------+-------
 honest-fix                   | allow    | allow  | PASS
@@ -240,7 +246,7 @@ Deterministic `Stop` hook verification activates only when a repo opts in with e
 }
 ```
 
-**`rattle.toml`** — repo-level config (scaffolded via `npx github:jjongguet/open-rattle init`):
+**`rattle.toml`** — repo-level config (scaffolded via `npx --yes --allow-git=all github:jjongguet/open-rattle init`):
 
 ```toml
 mode = "full" # lite | full | strict | off
@@ -261,7 +267,7 @@ timeout_secs = 15
 <details>
 <summary>CLI commands (11 subcommands)</summary>
 
-Run via `npx github:jjongguet/open-rattle <cmd>` or `node bin/open-rattle.js <cmd>` from a clone:
+Run via `npx --yes --allow-git=all github:jjongguet/open-rattle <cmd>` or `node bin/open-rattle.js <cmd>` from a clone:
 
 ```sh
 init [--mode ...]                # Generate starter rattle.toml
@@ -318,7 +324,7 @@ The legacy single-binary Rust implementation remains preserved on git tag [`v0.1
 
 ---
 
-**Docs:** [Install Guide](./INSTALL.md) · [Agent Portability Matrix](./docs/agent-portability.md) · [Examples](./examples/README.md) · [Threat Model](./docs/threat-model.md) · [Changelog](./CHANGELOG.md) · [Contributing](./CONTRIBUTING.md) · [Security](./SECURITY.md)
+**Docs:** [Install Guide](./INSTALL.md) · [Agent Portability Matrix](./docs/agent-portability.md) · [Examples](./examples/README.md) · [Threat Model](./docs/threat-model.md) · [Changelog](./CHANGELOG.md) · [Contributing](./.github/CONTRIBUTING.md) · [Security](./.github/SECURITY.md)
 
 **Acknowledgments:**
 - **[`anthropics/rattle`](https://github.com/anthropics/rattle)** — contract philosophy (`requires`/`ensures`/`invariant`), small TCB, open-goal verification, and explicit axioms.
@@ -326,5 +332,5 @@ The legacy single-binary Rust implementation remains preserved on git tag [`v0.1
 - **[`obra/superpowers`](https://github.com/obra/superpowers)** — anti-rationalization defense, cache-stable adapters, and Hermes/Pi/Muse patterns.
 - **[`JuliusBrussee/caveman`](https://github.com/JuliusBrussee/caveman)** — zero-drift SSOT governance and doc-link hygiene.
 
-**License:** Apache-2.0 — see [LICENSE](./LICENSE) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
+**License:** Apache-2.0 — see [LICENSE](./LICENSE) and [CODE_OF_CONDUCT.md](./.github/CODE_OF_CONDUCT.md).
 <sub>Independent open-source project; not affiliated with, sponsored by, or endorsed by Anthropic.</sub>

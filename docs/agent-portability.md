@@ -10,9 +10,9 @@ Capabilities are split explicitly so you know what is enforced automatically by 
 
 | Host / Ecosystem | Layer 1 (Rules/Skills/Commands) | PreToolUse / Tool Guard | Stop / Idle Ensures | CLI Audit (`open-rattle audit`) | Notes |
 | --- | :---: | :---: | :---: | :---: | --- |
-| **Claude Code** | ✅ | ✅ | ✅ | ✅ | Full plugin: `.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, `CLAUDE.md`, optional `[RATTLE:*]` statusline badge (`hooks/rattle-statusline.{sh,ps1}`). |
+| **Claude Code** | ✅ | ✅ | ✅ | ✅ | Full plugin: `.claude-plugin/`, `hooks/claude-codex-hooks.json`, `commands/`, `skills/`, `AGENTS.md`, optional `[RATTLE:*]` statusline badge (`hooks/rattle-statusline.{sh,ps1}`). |
 | **OpenAI Codex (CLI & Desktop)** | ✅ | ✅ (`Write`/`Edit`/`apply_patch`) | ✅ | ✅ | `.codex-plugin/`, `.agents/plugins/`, `hooks/claude-codex-hooks.json`, `skills/`, `AGENTS.md`. |
-| **OpenCode (V2 & V1)** | ✅ (`context`/`compaction`/`generate`) | ✅ (`tool.execute.before`: `patch`/`patchText`) | ✅ advisory (non-blocking log) | ✅ | `.opencode/`, `commands/`, `skills/`, `AGENTS.md`. `session.idle` logs advisory contract status without blocking host exit. |
+| **OpenCode (V2 & V1)** | ✅ (`context`/`compaction`/`generate`) | ✅ (`tool.execute.before`: `patch`/`patchText`) | ✅ advisory (non-blocking log) | ✅ | `.opencode/`, `commands/`, `skills/`, `AGENTS.md`. Install via `node bin/open-rattle.js install opencode` (or `--project`) for a marked ESM re-export shim, or reference `.opencode/plugins/open-rattle.mjs` in `opencode.json`. `session.idle` logs advisory contract status without blocking host exit. |
 | **Oh-My-OpenCode (OmO 5.0) / Pi / `omp`** | ✅ (`session_compact` safe) | ✅ (`tool_call`: `block` in `strict`, `warn` in `full`) | — (`/open-rattle-check` manual command) | ✅ | Reuses `pi-extension/` (+ `skills/`, `AGENTS.md`). OpenCode-based OmO editions / `oh-my-opencode-slim` load `.opencode/plugins/` instead. |
 | **Hermes Agent** | ✅ (`Path` skill registration, `defaultMode` interop) | ✅ (`pre_tool_call`, pure Python stdlib) | — (CLI `open-rattle check`) | ✅ | Root `plugin.yaml` + `__init__.py` and `.hermes-plugin/` mirror; guard runs with zero Node.js dependency. |
 | **Cursor** | ✅ | — (rule guidance only) | ✅ (`./hooks/rattle-ensures.js` on `stop`) | ✅ | `.cursor-plugin/` marketplace manifest (relative `./hooks/*.js` paths), `.cursor/rules/open-rattle.mdc`, `hooks/cursor-hooks.json`, `scripts/cursor-hooks.js`. |
@@ -23,8 +23,8 @@ Capabilities are split explicitly so you know what is enforced automatically by 
 | **Muse Code** | ✅ | — | — | ✅ | `.muse-plugin/plugin.json`, `.muse-plugin/marketplace.json`, `AGENTS.md`. |
 | **Kimi Code** | ✅ | — | — | ✅ | `.kimi-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |
 | **Kilo Code** | ✅ | — | — | ✅ | `.opencode/`, `skills/`, `AGENTS.md`. |
-| **Gemini CLI** | ✅ | — | — | ✅ | `gemini-extension.json`, `GEMINI.md`, `commands/`, `skills/`, `AGENTS.md` (no `hooks/hooks.json` — see note below). |
-| **Qwen Code** | ✅ | — | — | ✅ | `gemini-extension.json`, `GEMINI.md`, `skills/`, `AGENTS.md`. |
+| **Gemini CLI** | ✅ | — | — | ✅ | `gemini-extension.json`, `commands/`, `skills/`, `AGENTS.md` (no `hooks/hooks.json` — see note below). |
+| **Qwen Code** | ✅ | — | — | ✅ | `gemini-extension.json`, `skills/`, `AGENTS.md`. |
 | **Devin CLI** | ✅ | — | — | ✅ | `.devin-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |
 | **OpenClaw** | ✅ | — | — | ✅ | `.openclaw/skills/`, `AGENTS.md`. |
 | **Grok Build** | ✅ | — | — | ✅ | `.grok-plugin/`, `commands/`, `skills/`, `AGENTS.md`. |

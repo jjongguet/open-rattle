@@ -16,6 +16,8 @@
     "shortDescription": "Contract-first engineering mode with requires/ensures gates.",
     "longDescription": "Inspired by Anthropic's Rattle: state requires/ensures/invariants before coding, isolate a small trusted core, close every open goal with real checks, never cheat to get green, and end with a Verified / Open goals / Axioms verdict.",
     "developerName": "jjongguet",
+    "logo": "./assets/icon.png",
+    "composerIcon": "./assets/icon.png",
     "category": "Productivity",
     "capabilities": [
       "Instructions",

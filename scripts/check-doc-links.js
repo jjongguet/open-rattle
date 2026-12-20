@@ -202,6 +202,25 @@ function extractHeadingsAndLinks(markdown) {
       }
       pos = cursor;
     }
+
+    // Extract HTML src/srcset/href attributes outside fenced code blocks and inline backticks.
+    const htmlAttrRe = /(?<![A-Za-z0-9_-])(src|srcset|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+    let attrMatch;
+    while ((attrMatch = htmlAttrRe.exec(cleanLine)) !== null) {
+      const attrName = attrMatch[1].toLowerCase();
+      const rawValue = (attrMatch[2] !== undefined ? attrMatch[2] : attrMatch[3]).trim();
+      if (!rawValue) continue;
+      if (attrName === 'srcset') {
+        for (const candidate of rawValue.split(',')) {
+          const urlToken = candidate.trim().split(/\s+/)[0];
+          if (urlToken) {
+            links.push({ line: lineNum, rawTarget: urlToken });
+          }
+        }
+      } else {
+        links.push({ line: lineNum, rawTarget: rawValue });
+      }
+    }
   }
 
   return { slugs, links };

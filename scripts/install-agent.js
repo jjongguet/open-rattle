@@ -2,13 +2,18 @@
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const cursorHooks = require('./cursor-hooks');
 const { probeAgents } = require('./probe-agents');
 
 const ROOT = path.resolve(__dirname, '..');
 const REPO_URL = 'https://github.com/jjongguet/open-rattle';
 const REPO_SLUG = 'jjongguet/open-rattle';
+const OPENCODE_SHIM_MARKER = '// Installed by open-rattle';
+const NPX_CACHE_WARNING =
+  'Installed from an ephemeral npx cache path; prefer cloning open-rattle to a permanent path for OpenCode.';
 
 /**
  * SSOT mapping for direct, zero-binary rule-file installation targets.
@@ -53,7 +58,6 @@ const RULE_TARGETS = {
 const PLUGIN_COMMANDS = {
   claude: `/plugin marketplace add ${REPO_SLUG} && /plugin install open-rattle@open-rattle`,
   codex: `codex plugin marketplace add ${REPO_SLUG} && codex plugin add open-rattle@open-rattle`,
-  opencode: `git clone ${REPO_URL} ~/.local/share/open-rattle && mkdir -p ~/.config/opencode/plugins && cp -r ~/.local/share/open-rattle/.opencode/plugins/* ~/.config/opencode/plugins/`,
   omo: `git clone ${REPO_URL} ~/.local/share/open-rattle  # register pi-extension/ (OmO 5.0) or .opencode/plugins/`,
   pi: `git clone ${REPO_URL} ~/.local/share/open-rattle && pi --extension ~/.local/share/open-rattle/pi-extension`,
   hermes: `hermes plugins install ${REPO_SLUG} --enable`,
@@ -72,9 +76,100 @@ function getAvailableTargets() {
     'auto',
     'cursor',
     'cursor-hooks',
+    'opencode',
     ...Object.keys(RULE_TARGETS),
     ...Object.keys(PLUGIN_COMMANDS),
   ];
+}
+
+function getOpenCodePluginPath(scope = 'user', cwd = process.cwd(), env = process.env) {
+  if (scope === 'project') {
+    return path.resolve(cwd, '.opencode', 'plugins', 'open-rattle.mjs');
+  }
+  const xdgConfigHome =
+    typeof env.XDG_CONFIG_HOME === 'string' && env.XDG_CONFIG_HOME.trim()
+      ? env.XDG_CONFIG_HOME.trim()
+      : path.join(os.homedir(), '.config');
+  return path.join(xdgConfigHome, 'opencode', 'plugins', 'open-rattle.mjs');
+}
+
+function isEphemeralNpxPath(rootDir) {
+  return (
+    rootDir.includes('/_npx/') ||
+    rootDir.includes('\\_npx\\') ||
+    rootDir.endsWith('/_npx') ||
+    rootDir.endsWith('\\_npx')
+  );
+}
+
+function installOpenCodeTarget(opts) {
+  const cwd = opts.cwd || process.cwd();
+  const env = opts.env || process.env;
+  const scope = opts.project ? 'project' : 'user';
+  const dryRun = Boolean(opts.dryRun);
+  const force = Boolean(opts.force);
+  const srcPath = path.join(ROOT, '.opencode', 'plugins', 'open-rattle.mjs');
+  const destPath = getOpenCodePluginPath(scope, cwd, env);
+
+  if (!fs.existsSync(srcPath)) {
+    return {
+      status: 'error',
+      agent: 'opencode',
+      error: `SSOT source file missing: ${srcPath}`,
+    };
+  }
+
+  if (path.resolve(srcPath) === path.resolve(destPath)) {
+    return {
+      status: 'unchanged',
+      agent: 'opencode',
+      source: srcPath,
+      target: destPath,
+      reason: 'source and destination are the same file',
+    };
+  }
+
+  const exists = fs.existsSync(destPath);
+  if (exists && !force) {
+    return {
+      status: 'skipped',
+      agent: 'opencode',
+      source: srcPath,
+      target: destPath,
+      reason: 'target already exists (use --force to overwrite)',
+    };
+  }
+
+  const warning = isEphemeralNpxPath(ROOT) ? NPX_CACHE_WARNING : undefined;
+
+  if (dryRun) {
+    const dryRes = {
+      status: 'dry-run',
+      agent: 'opencode',
+      scope,
+      source: srcPath,
+      target: destPath,
+      would_overwrite: exists,
+    };
+    if (warning) dryRes.warning = warning;
+    return dryRes;
+  }
+
+  const fileUrl = pathToFileURL(srcPath).href;
+  const shimContent = `${OPENCODE_SHIM_MARKER}\nexport { default } from ${JSON.stringify(fileUrl)};\n`;
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  fs.writeFileSync(destPath, shimContent, 'utf8');
+
+  const res = {
+    status: 'installed',
+    agent: 'opencode',
+    scope,
+    source: srcPath,
+    target: destPath,
+    overwritten: exists,
+  };
+  if (warning) res.warning = warning;
+  return res;
 }
 
 function installRuleTarget(agent, spec, opts) {
@@ -190,6 +285,18 @@ function runAutoInspect(opts) {
       };
     }
 
+    if (agent.id === 'opencode') {
+      const flag = opts.project ? ' --project' : '';
+      return {
+        id: agent.id,
+        name: agent.name,
+        type: 'plugin-shim',
+        command: `open-rattle install opencode${flag}`,
+        target: getOpenCodePluginPath(scope, cwd, opts.env || process.env),
+        status: 'recommended',
+      };
+    }
+
     return {
       id: agent.id,
       name: agent.name,
@@ -226,6 +333,10 @@ function installAgent(target = 'auto', opts = {}) {
 
   if (normalized === 'cursor' || normalized === 'cursor-hooks') {
     return installCursorTarget(normalized, opts);
+  }
+
+  if (normalized === 'opencode') {
+    return installOpenCodeTarget(opts);
   }
 
   if (Object.prototype.hasOwnProperty.call(RULE_TARGETS, normalized)) {
@@ -271,10 +382,14 @@ function formatInstallResult(result) {
   }
 
   switch (result.status) {
-    case 'installed':
-      return `Installed ${result.agent} -> ${result.target}${result.overwritten ? ' (overwritten)' : ''}`;
-    case 'dry-run':
-      return `[dry-run] Would install ${result.agent} -> ${result.target}${result.would_overwrite ? ' (overwrite)' : ''}`;
+    case 'installed': {
+      const base = `Installed ${result.agent} -> ${result.target}${result.overwritten ? ' (overwritten)' : ''}`;
+      return result.warning ? `${base}\nWarning: ${result.warning}` : base;
+    }
+    case 'dry-run': {
+      const base = `[dry-run] Would install ${result.agent} -> ${result.target}${result.would_overwrite ? ' (overwrite)' : ''}`;
+      return result.warning ? `${base}\nWarning: ${result.warning}` : base;
+    }
     case 'skipped':
       return `Skipped ${result.agent}: ${result.target} (${result.reason})`;
     case 'unchanged':
@@ -347,8 +462,10 @@ if (require.main === module) {
 }
 
 module.exports = {
+  OPENCODE_SHIM_MARKER,
   RULE_TARGETS,
   PLUGIN_COMMANDS,
+  getOpenCodePluginPath,
   installAgent,
   formatInstallResult,
 };

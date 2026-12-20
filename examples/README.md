@@ -14,13 +14,13 @@ Each example shows a realistic failure mode where an agent tries to dodge a fail
 Verify the built-in 24-scenario guard and Stop-gate suite:
 
 ```bash
-open-rattle selftest
+npx --yes --allow-git=all github:jjongguet/open-rattle selftest
 ```
 
 Audit the current repository for existing skips, suppressions, or contract gaps:
 
 ```bash
-open-rattle audit
+npx --yes --allow-git=all github:jjongguet/open-rattle audit
 ```
 
 See [`docs/threat-model.md`](../docs/threat-model.md) for the trusted computing base (TCB) and guarantee boundaries.

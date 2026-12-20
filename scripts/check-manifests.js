@@ -50,6 +50,29 @@ function readNormalized(fullPath) {
   return fs.readFileSync(fullPath, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 }
 
+function hasProvidesHook(yamlText, hookName) {
+  const lines = yamlText.split('\n');
+  let inSection = false;
+  for (const line of lines) {
+    if (/^provides_hooks:\s*$/.test(line)) {
+      inSection = true;
+      continue;
+    }
+    if (inSection) {
+      const itemMatch = line.match(/^\s+-\s+(\S+)\s*$/);
+      if (itemMatch) {
+        if (itemMatch[1] === hookName) return true;
+        continue;
+      }
+      if (line.trim() === '' || /^\s*#/.test(line)) {
+        continue;
+      }
+      break;
+    }
+  }
+  return false;
+}
+
 function isInsideRoot(resolvedPath, rootDir) {
   const rel = path.relative(rootDir, resolvedPath);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
@@ -164,6 +187,42 @@ function checkManifests(rootDir = ROOT) {
         collectObjectPaths(pluginEntry, rel, baseDir, rootDir, errors, `plugins[${idx}]`);
       });
     }
+
+    if (rel === '.claude-plugin/marketplace.json') {
+      if (typeof parsed.description !== 'string' || !parsed.description.trim()) {
+        errors.push(`${rel}: missing non-empty string "description"`);
+      }
+    }
+
+    if (rel === '.codex-plugin/plugin.json') {
+      const iface = parsed && parsed.interface;
+      for (const iconKey of ['logo', 'composerIcon']) {
+        const iconRef = iface && iface[iconKey];
+        if (typeof iconRef !== 'string' || !iconRef.trim()) {
+          errors.push(`${rel}: missing non-empty string "interface.${iconKey}"`);
+        } else {
+          checkReferencedPath(rel, `interface.${iconKey}`, iconRef, baseDir, rootDir, errors);
+        }
+      }
+    }
+
+    if (rel === '.antigravity-plugin/plugin.json') {
+      if (typeof parsed.logo !== 'string' || !parsed.logo.trim()) {
+        errors.push(`${rel}: missing non-empty string "logo"`);
+      } else {
+        checkReferencedPath(rel, 'logo', parsed.logo, baseDir, rootDir, errors);
+      }
+    }
+
+    if (rel === '.claude-plugin/plugin.json' && Object.prototype.hasOwnProperty.call(parsed, 'icon')) {
+      checkReferencedPath(rel, 'icon', parsed.icon, baseDir, rootDir, errors);
+    }
+  }
+
+  for (const iconRel of ['.claude-plugin/icon.png', 'assets/icon.png']) {
+    if (!fs.existsSync(path.join(rootDir, iconRel))) {
+      errors.push(`Missing required icon asset: ${iconRel}`);
+    }
   }
 
   // 2. Gemini auto-discovery collision guard: hooks/hooks.json must not exist.
@@ -174,9 +233,13 @@ function checkManifests(rootDir = ROOT) {
     );
   }
 
-  // 3. Hermes manifest must match root plugin.yaml verbatim (normalized LF).
+  // 3. Hermes manifest must match root plugin.yaml verbatim (normalized LF),
+  //    and root plugin.yaml must declare pre_tool_call under provides_hooks.
   try {
     const rootYaml = readNormalized(path.join(rootDir, 'plugin.yaml'));
+    if (!hasProvidesHook(rootYaml, 'pre_tool_call')) {
+      errors.push('plugin.yaml: provides_hooks must include "pre_tool_call".');
+    }
     const hermesYaml = readNormalized(path.join(rootDir, '.hermes-plugin', 'plugin.yaml'));
     if (rootYaml !== hermesYaml) {
       errors.push('.hermes-plugin/plugin.yaml does not match plugin.yaml verbatim (LF).');

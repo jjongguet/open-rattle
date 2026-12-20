@@ -45,8 +45,8 @@ const AGENT_SPECS = [
       env.OPENCODE_CONFIG_DIR,
     ],
     binaries: ['opencode'],
-    native_install_supported: false,
-    install_cmd: `git clone ${REPO_URL} ~/.local/share/open-rattle && mkdir -p ~/.config/opencode/plugins && cp -r ~/.local/share/open-rattle/.opencode/plugins/* ~/.config/opencode/plugins/`,
+    native_install_supported: true,
+    install_cmd: 'open-rattle install opencode',
   },
   {
     id: 'omo',
