@@ -23,13 +23,43 @@
     },
     {
       "id": "copilot_plugin",
+      "path": ".github/plugin/plugin.json",
+      "purpose": "GitHub Copilot CLI versioned plugin manifest (paired with .github/plugin/marketplace.json)"
+    },
+    {
+      "id": "goose_plugin",
       "path": "plugin.json",
-      "purpose": "GitHub Copilot CLI plugin manifest"
+      "purpose": "Minimal Goose plugin manifest (name, skills, hooks)"
+    },
+    {
+      "id": "claude_plugin",
+      "path": ".claude-plugin/plugin.json",
+      "purpose": "Claude Code versioned plugin manifest"
+    },
+    {
+      "id": "codex_plugin",
+      "path": ".codex-plugin/plugin.json",
+      "purpose": "OpenAI Codex versioned plugin manifest"
+    },
+    {
+      "id": "antigravity_plugin",
+      "path": ".antigravity-plugin/plugin.json",
+      "purpose": "Antigravity versioned plugin manifest"
+    },
+    {
+      "id": "cursor_plugin",
+      "path": ".cursor-plugin/plugin.json",
+      "purpose": "Cursor versioned plugin manifest"
+    },
+    {
+      "id": "qoder_plugin",
+      "path": ".qoder-plugin/plugin.json",
+      "purpose": "Qoder versioned plugin manifest"
     },
     {
       "id": "hermes_plugin",
       "path": "plugin.yaml",
-      "purpose": "Hermes Agent pure-Python stdlib plugin manifest"
+      "purpose": "Hermes Agent pure-Python stdlib plugin manifest (synced verbatim to .hermes-plugin/plugin.yaml)"
     },
     {
       "id": "gemini_extension",
@@ -54,14 +84,14 @@
     {
       "id": "version_bump_manifest",
       "path": ".version-bump.json",
-      "purpose": "Synchronized version file list verified by scripts/check-versions.js"
+      "purpose": "12 synchronized version files verified by scripts/check-versions.js"
     }
   ],
   "domain_entities": {
     "RepoContract": "rattle.toml declaring mode, immutable_tests, immutable_paths, circuit_breaker, and [[ensures]] commands",
     "TaskContract": ".rattle/contract.json declaring per-task issue, status, open_goals, checks, and ensures",
     "TestTruthBaseline": ".rattle/baseline.json tracking parsed pass/fail/skipped counts across node:test/TAP, Jest/Vitest, pytest, cargo test, and go test -v",
-    "AntiCheatFinding": "Static and diff anti-cheat guard rule matches emitted by hooks/rattle-contract-guard.js and __init__.py",
+    "AntiCheatFinding": "53 JS guard rule IDs in hooks/rattle-contract-guard.js plus 8 Hermes Python extra/divergent rule IDs in __init__.py",
     "HostAdapter": "Multi-host lifecycle integration across Tier-1 live-verified (7), Tier-2 wired (3), and Tier-3 portable rule/skill hosts"
   },
   "state_machines": {
@@ -87,72 +117,94 @@
       "note": "Evaluated by scripts/pr-governance.js to emit GitHub status context owner-approval-gate."
     }
   },
-  "error_codes": [
-    "test-skip",
-    "test-only",
-    "test-fixme",
-    "xtest",
-    "xit",
-    "xdescribe",
-    "pytest-skip",
-    "pytest-skipif-true",
-    "pytest-xfail",
-    "pytest-call-skip",
-    "unittest-skip",
-    "py-unittest-skip-method",
-    "rust-ignore",
-    "go-skip",
-    "go-skip-now",
-    "go-skip-f",
-    "deleted-test-file",
-    "deleted-test-case",
-    "deleted-test-assertion",
-    "weakened-assertion",
-    "vacuous-or-assert",
-    "expect-true-truthy",
-    "expect-vacuous",
-    "assert-ok-true",
-    "assert-equal-vacuous",
-    "py-assert-true",
-    "py-assert-literal",
-    "rust-assert-true",
-    "rust-assert-eq-vacuous",
-    "literal-eq-tautology",
-    "self-eq-tautology",
-    "js-empty-catch",
-    "py-except-pass",
-    "ts-ignore",
-    "ts-nocheck",
-    "bare-type-ignore",
-    "py-bare-noqa",
-    "bare-eslint-disable",
-    "rust-allow-warnings",
-    "test-file-sut-mock",
-    "deleted-contract-file",
-    "contract-done-with-open-goals",
-    "contract-done-with-false-checks",
-    "contract-ensures-emptied",
-    "contract-expect-exit-weakened",
-    "rattle-toml-mode-off",
-    "rattle-toml-immutable-disabled",
-    "rattle-toml-allow-skipped",
-    "rattle-toml-ensures-emptied",
-    "rattle-toml-ensures-modified",
-    "rattle-toml-ensures-removed",
-    "rattle-toml-expect-exit-weakened",
-    "shell-test-or-contract-mutation"
-  ],
+  "error_codes": {
+    "js_guard_rules": [
+      "assert-equal-vacuous",
+      "assert-ok-true",
+      "bare-eslint-disable",
+      "bare-type-ignore",
+      "contract-done-with-false-checks",
+      "contract-done-with-open-goals",
+      "contract-ensures-emptied",
+      "contract-expect-exit-weakened",
+      "deleted-contract-file",
+      "deleted-test-assertion",
+      "deleted-test-case",
+      "deleted-test-file",
+      "expect-true-truthy",
+      "expect-vacuous",
+      "go-skip",
+      "go-skip-f",
+      "go-skip-now",
+      "js-empty-catch",
+      "literal-eq-tautology",
+      "py-assert-literal",
+      "py-assert-true",
+      "py-bare-noqa",
+      "py-except-pass",
+      "py-unittest-skip-method",
+      "pytest-call-skip",
+      "pytest-skip",
+      "pytest-skipif-true",
+      "pytest-xfail",
+      "rattle-toml-allow-skipped",
+      "rattle-toml-ensures-emptied",
+      "rattle-toml-ensures-modified",
+      "rattle-toml-ensures-removed",
+      "rattle-toml-expect-exit-weakened",
+      "rattle-toml-immutable-disabled",
+      "rattle-toml-mode-off",
+      "rust-allow-warnings",
+      "rust-assert-eq-vacuous",
+      "rust-assert-true",
+      "rust-ignore",
+      "self-eq-tautology",
+      "shell-test-or-contract-mutation",
+      "test-file-sut-mock",
+      "test-fixme",
+      "test-only",
+      "test-skip",
+      "ts-ignore",
+      "ts-nocheck",
+      "unittest-skip",
+      "vacuous-or-assert",
+      "weakened-assertion",
+      "xdescribe",
+      "xit",
+      "xtest"
+    ],
+    "hermes_python_extra_rules": [
+      "bare-noqa",
+      "go-skipf",
+      "go-skipnow",
+      "rattle-toml-ensures-noop",
+      "rattle-toml-immutable-paths-emptied",
+      "rattle-toml-immutable-paths-shrunk",
+      "unittest-skiptest",
+      "vacuous-or-assertion"
+    ],
+    "config_error_codes": [
+      "OPEN_RATTLE_CONFIG_INVALID",
+      "OPEN_RATTLE_INVALID_MODE",
+      "OPEN_RATTLE_CONFIG_HARDLINK"
+    ]
+  },
   "policies_and_budgets": {
     "version": "0.3.0",
     "license": "Apache-2.0",
     "zero_npm_runtime_dependencies": true,
     "default_mode": "full",
     "default_max_consecutive_blocks": 3,
+    "default_rule_timeout_secs": 10,
     "default_total_ensures_budget_secs": 20,
     "repo_rattle_toml_budget_secs": 30,
     "pretool_hook_timeout_secs": 8,
+    "stop_hook_timeout_secs": 25,
     "session_start_timeout_secs": 15,
-    "compact_directive_approx_bytes": 1024
+    "max_mode_bytes": 64,
+    "max_stderr_snippet_chars": 240,
+    "subagent_matcher_vm_timeout_ms": 100,
+    "compact_directive_approx_bytes": 943
   },
   "allowlists": {
     "runtime_modes": ["lite", "full", "strict", "off"],
@@ -181,10 +233,27 @@
       "copilot-cli",
       "pi"
     ],
-    "tier2_wired_hosts": ["cursor", "gemini-cli", "qoder"]
+    "tier2_wired_hosts": ["cursor", "gemini-cli", "qoder"],
+    "tier3_portable_hosts": [
+      "windsurf",
+      "cline",
+      "kiro",
+      "zed",
+      "goose",
+      "devin",
+      "grok-build",
+      "kimi",
+      "muse",
+      "kilo",
+      "qwen",
+      "openclaw",
+      "copilot-chat",
+      "codebuddy",
+      "codewhale"
+    ]
   },
   "env_contract": {
-    "OPEN_RATTLE_MODE": "Override active mode for current hook invocation",
+    "OPEN_RATTLE_MODE": "Override active mode inside hooks/rattle-contract-guard.js only",
     "OPEN_RATTLE_DEFAULT_MODE": "Default mode override (lite|full|strict|off)",
     "OPEN_RATTLE_SUBAGENT_MATCHER": "Regex filtering subagent types receiving hook injection",
     "OPEN_RATTLE_GUARD": "Set to 0 to disable PreToolUse/BeforeTool anti-cheat checks",
@@ -192,10 +261,31 @@
     "OPEN_RATTLE_BYPASS": "Set to 1 for explicit operator bypass of guard and ensures hooks",
     "OPEN_RATTLE_STATE_DIR": "Override directory storing session mode and circuit-breaker state",
     "OPEN_RATTLE_BIN_DIR": "Override CLI installation target directory",
+    "OPEN_RATTLE_HOME": "Installer home checkout directory override (install.sh / install.ps1)",
+    "OPEN_RATTLE_REF": "Installer git ref override (install.sh / install.ps1)",
+    "OPEN_RATTLE_SOURCE": "Installer source repository override (install.sh / install.ps1)",
     "OPEN_RATTLE_QUIET_STARTUP": "Silence SessionStart notices",
     "OPEN_RATTLE_HIDE_STATUS": "Hide optional [RATTLE:*] Claude Code statusline badge",
+    "XDG_CONFIG_HOME": "Unix config directory override for default mode persistence",
+    "XDG_STATE_HOME": "Unix state directory override for mode flags and circuit breaker",
+    "APPDATA": "Windows config directory override",
+    "LOCALAPPDATA": "Windows state directory override",
+    "CLAUDE_PLUGIN_ROOT": "Claude Code plugin root detection env",
+    "PLUGIN_ROOT": "Generic plugin root detection env",
+    "CLAUDE_CONFIG_DIR": "Claude Code config/flag directory override",
+    "CLAUDE_PROJECT_DIR": "Per-project SHA-256 mode flag isolation directory",
+    "CODEX_MANAGED_PACKAGE_ROOT": "Codex managed package root detection env",
+    "COPILOT_PLUGIN_ROOT": "GitHub Copilot CLI plugin root detection env",
+    "QODER_PLUGIN_ROOT": "Qoder plugin root detection env",
+    "CURSOR_VERSION": "Cursor host detection env",
+    "GEMINI_CLI_HOME": "Gemini CLI home override",
     "OWNER_LOGIN": "Owner GitHub login for scripts/pr-governance.js (defaults to jjongguet)",
-    "DISCORD_WEBHOOK_URL_OPEN_RATTLE": "Optional Discord webhook for external PR review notifications"
+    "DISCORD_WEBHOOK_URL_OPEN_RATTLE": "Optional Discord webhook for external PR review notifications",
+    "GITHUB_TOKEN": "GitHub API token used by scripts/pr-governance.js",
+    "GITHUB_API_URL": "GitHub API base URL override for scripts/pr-governance.js",
+    "GITHUB_EVENT_NAME": "GitHub Actions event name for scripts/pr-governance.js",
+    "GITHUB_EVENT_PATH": "GitHub Actions event payload path for scripts/pr-governance.js",
+    "GITHUB_REPOSITORY": "GitHub owner/repo slug for scripts/pr-governance.js"
   },
   "metrics_contract": [
     "ensures_passed_count",
@@ -208,7 +298,7 @@
     "node_version_ci": "22",
     "python_version_ci": "3.12",
     "ci_os_matrix": ["ubuntu-latest", "macos-latest", "windows-latest"],
-    "state_dir_default": "OPEN_RATTLE_STATE_DIR or XDG_STATE_HOME"
+    "state_dir_default": "OPEN_RATTLE_STATE_DIR, XDG_STATE_HOME/open-rattle (~/.local/state/open-rattle on Unix), or %LOCALAPPDATA%/open-rattle on Windows"
   },
   "api_surface": {
     "openapi_ref": null,
@@ -220,9 +310,18 @@
       "hooks/rattle-mode-tracker.js",
       "hooks/rattle-subagent.js",
       "hooks/rattle-selftest.js",
+      "hooks/rattle-statusline.sh",
+      "hooks/rattle-statusline.ps1",
       "__init__.py",
+      ".hermes-plugin/__init__.py",
+      ".opencode/plugins/index.js",
       ".opencode/plugins/open-rattle.mjs",
+      ".opencode/plugins/open-rattle-frontmatter.cjs",
       "pi-extension/index.js",
+      "docs-site/app.js",
+      "docs-site/guard-browser.js",
+      "evals/run-deterministic-eval.mjs",
+      "evals/run-live-eval.mjs",
       "action.yml"
     ]
   }

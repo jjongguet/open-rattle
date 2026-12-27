@@ -2,7 +2,7 @@
   "$schema": "https://jjongguet.internal/schemas/contracts.v2.schema.json",
   "schemaVersion": 2,
   "repo": "jjongguet/open-rattle",
-  "description": "Zero-dependency Node.js contract-guard, ensures runner, and test-truth core (hooks/rattle-*.js) isolated from CLI dispatcher, multi-host shims (Hermes Python __init__.py, OpenCode, Pi, Cursor, Gemini), installer scripts, and PR governance automation.",
+  "description": "Zero-third-party-dependency Node.js stdlib core (hooks/rattle-{config,contract-guard,ensures,test-truth,instructions,runtime}.js — uses Node built-ins fs/os/crypto/child_process for atomic state, git diff, and ensures, with zero external npm dependencies and zero Core->Shell imports) isolated from CLI dispatcher, multi-host shims (Hermes Python __init__.py, OpenCode, Pi, Cursor, Gemini), browser playground, evals, installer scripts, and PR governance automation.",
   "corePaths": [
     "hooks/rattle-config.js",
     "hooks/rattle-contract-guard.js",
@@ -17,9 +17,18 @@
     "hooks/rattle-mode-tracker.js",
     "hooks/rattle-subagent.js",
     "hooks/rattle-selftest.js",
+    "hooks/rattle-statusline.sh",
+    "hooks/rattle-statusline.ps1",
     "__init__.py",
+    ".hermes-plugin/__init__.py",
+    ".opencode/plugins/index.js",
     ".opencode/plugins/open-rattle.mjs",
+    ".opencode/plugins/open-rattle-frontmatter.cjs",
     "pi-extension/index.js",
+    "docs-site/app.js",
+    "docs-site/guard-browser.js",
+    "evals/run-deterministic-eval.mjs",
+    "evals/run-live-eval.mjs",
     "scripts/*.js",
     "install.sh",
     "install.ps1"
@@ -35,13 +44,14 @@
   "implicitCouplings": [
     {
       "id": "rule-copies-sync",
-      "title": "Canonical AGENTS.md directives coupled with host-specific adapter rule copies",
+      "title": "Canonical AGENTS.md directives coupled with generated rule copies and skill invariants",
       "kind": "rule_ssot",
       "watchPaths": [
-        "AGENTS.md",
-        "rules/AGENTS.md"
+        "AGENTS.md"
       ],
       "coupledPaths": [
+        "rules/AGENTS.md",
+        "skills/open-rattle/SKILL.md",
         "adapters/rules/antigravity/open-rattle.md",
         "adapters/rules/cline/open-rattle.md",
         "adapters/rules/cursor/open-rattle.mdc",
@@ -56,30 +66,70 @@
       ],
       "bidirectional": false,
       "mustCoCheck": true,
-      "note": "npm run check:rules verifies all adapter rule copies preserve required contract invariants."
+      "note": "npm run check:rules verifies all 8 generated rule copies and skills/open-rattle/SKILL.md preserve all 13 contract invariants."
     },
     {
       "id": "version-manifest-sync",
-      "title": "Version bump manifest coupled with multi-host plugin and extension manifests",
+      "title": "Version bump manifest coupled with all 12 synchronized host manifests",
       "kind": "release_metadata",
       "watchPaths": [
         "package.json",
         ".version-bump.json"
       ],
       "coupledPaths": [
-        "plugin.yaml",
-        "gemini-extension.json",
-        "pi-extension/package.json",
         ".claude-plugin/plugin.json",
-        ".codex-plugin/plugin.json"
+        ".codex-plugin/plugin.json",
+        ".devin-plugin/plugin.json",
+        ".github/plugin/plugin.json",
+        ".qoder-plugin/plugin.json",
+        ".antigravity-plugin/plugin.json",
+        ".cursor-plugin/plugin.json",
+        ".muse-plugin/plugin.json",
+        "gemini-extension.json",
+        "plugin.yaml",
+        ".hermes-plugin/plugin.yaml"
       ],
       "tests": [
         "scripts/check-versions.js",
-        "scripts/check-manifests.js"
+        "scripts/check-manifests.js",
+        "tests/architecture-contracts.test.js"
       ],
       "bidirectional": true,
       "mustCoCheck": true,
-      "note": "npm run check:versions and npm run check:manifests enforce cross-host manifest consistency."
+      "note": "All 12 versioned files pinned in .version-bump.json (excludes versionless pi-extension/package.json)."
+    },
+    {
+      "id": "hermes-plugin-sync",
+      "title": "Root Hermes plugin.yaml synced verbatim to .hermes-plugin/plugin.yaml",
+      "kind": "manifest_sync",
+      "watchPaths": [
+        "plugin.yaml"
+      ],
+      "coupledPaths": [
+        ".hermes-plugin/plugin.yaml"
+      ],
+      "tests": [
+        "scripts/check-manifests.js"
+      ],
+      "bidirectional": true,
+      "mustCoCheck": true
+    },
+    {
+      "id": "openclaw-skills-sync",
+      "title": "Canonical skills/*/SKILL.md synced into .openclaw/skills/*/SKILL.md",
+      "kind": "skill_sync",
+      "watchPaths": [
+        "skills/open-rattle/SKILL.md",
+        "scripts/build-openclaw-skills.js"
+      ],
+      "coupledPaths": [
+        ".openclaw/skills/open-rattle/SKILL.md"
+      ],
+      "tests": [
+        "scripts/check-manifests.js"
+      ],
+      "bidirectional": false,
+      "mustCoCheck": true
     },
     {
       "id": "hooks-guard-ensures-hermes-parity",
@@ -99,7 +149,8 @@
         "tests/ensures.test.js",
         "tests/test-truth.test.js",
         "tests/selftest.test.js",
-        "tests/test_hermes_plugin.py"
+        "tests/test_hermes_plugin.py",
+        "tests/architecture-contracts.test.js"
       ],
       "bidirectional": true,
       "mustCoCheck": true,
