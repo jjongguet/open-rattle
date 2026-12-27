@@ -1,0 +1,128 @@
+{
+  "$schema": "https://jjongguet.internal/schemas/contracts.v2.schema.json",
+  "schemaVersion": 2,
+  "repo": "jjongguet/open-rattle",
+  "description": "Zero-dependency Node.js contract-guard, ensures runner, and test-truth core (hooks/rattle-*.js) isolated from CLI dispatcher, multi-host shims (Hermes Python __init__.py, OpenCode, Pi, Cursor, Gemini), installer scripts, and PR governance automation.",
+  "corePaths": [
+    "hooks/rattle-config.js",
+    "hooks/rattle-contract-guard.js",
+    "hooks/rattle-ensures.js",
+    "hooks/rattle-test-truth.js",
+    "hooks/rattle-instructions.js",
+    "hooks/rattle-runtime.js"
+  ],
+  "shellPaths": [
+    "cli/open-rattle.js",
+    "hooks/rattle-activate.js",
+    "hooks/rattle-mode-tracker.js",
+    "hooks/rattle-subagent.js",
+    "hooks/rattle-selftest.js",
+    "__init__.py",
+    ".opencode/plugins/open-rattle.mjs",
+    "pi-extension/index.js",
+    "scripts/*.js",
+    "install.sh",
+    "install.ps1"
+  ],
+  "forbiddenCoreImports": [
+    "axios",
+    "node-fetch",
+    "undici",
+    "express",
+    "fastify"
+  ],
+  "allowedExceptions": [],
+  "implicitCouplings": [
+    {
+      "id": "rule-copies-sync",
+      "title": "Canonical AGENTS.md directives coupled with host-specific adapter rule copies",
+      "kind": "rule_ssot",
+      "watchPaths": [
+        "AGENTS.md",
+        "rules/AGENTS.md"
+      ],
+      "coupledPaths": [
+        "adapters/rules/antigravity/open-rattle.md",
+        "adapters/rules/cline/open-rattle.md",
+        "adapters/rules/cursor/open-rattle.mdc",
+        "adapters/rules/kiro/open-rattle.md",
+        "adapters/rules/qoder/open-rattle.md",
+        "adapters/rules/windsurf/open-rattle.md",
+        ".github/copilot-instructions.md"
+      ],
+      "tests": [
+        "scripts/check-rule-copies.js",
+        "tests/adapters.test.js"
+      ],
+      "bidirectional": false,
+      "mustCoCheck": true,
+      "note": "npm run check:rules verifies all adapter rule copies preserve required contract invariants."
+    },
+    {
+      "id": "version-manifest-sync",
+      "title": "Version bump manifest coupled with multi-host plugin and extension manifests",
+      "kind": "release_metadata",
+      "watchPaths": [
+        "package.json",
+        ".version-bump.json"
+      ],
+      "coupledPaths": [
+        "plugin.yaml",
+        "gemini-extension.json",
+        "pi-extension/package.json",
+        ".claude-plugin/plugin.json",
+        ".codex-plugin/plugin.json"
+      ],
+      "tests": [
+        "scripts/check-versions.js",
+        "scripts/check-manifests.js"
+      ],
+      "bidirectional": true,
+      "mustCoCheck": true,
+      "note": "npm run check:versions and npm run check:manifests enforce cross-host manifest consistency."
+    },
+    {
+      "id": "hooks-guard-ensures-hermes-parity",
+      "title": "Node.js guard/ensures/test-truth core coupled with CLI and Hermes Python stdlib adapter",
+      "kind": "runtime_parity",
+      "watchPaths": [
+        "hooks/rattle-contract-guard.js",
+        "hooks/rattle-ensures.js",
+        "hooks/rattle-test-truth.js"
+      ],
+      "coupledPaths": [
+        "__init__.py",
+        "cli/open-rattle.js"
+      ],
+      "tests": [
+        "tests/contract-guard.test.js",
+        "tests/ensures.test.js",
+        "tests/test-truth.test.js",
+        "tests/selftest.test.js",
+        "tests/test_hermes_plugin.py"
+      ],
+      "bidirectional": true,
+      "mustCoCheck": true,
+      "note": "Node hooks and Hermes pure-Python stdlib adapter share anti-cheat and stop-gate semantics."
+    },
+    {
+      "id": "pr-governance-workflow",
+      "title": "PR Governance workflow coupled with owner-approval-gate evaluator and Discord notifier",
+      "kind": "ci_governance",
+      "watchPaths": [
+        ".github/workflows/pr-governance.yml"
+      ],
+      "coupledPaths": [
+        "scripts/pr-governance.js",
+        "scripts/discord-notify.js"
+      ],
+      "tests": [
+        "tests/governance-discord.test.js"
+      ],
+      "bidirectional": false,
+      "mustCoCheck": true,
+      "note": "Evaluates owner-approval-gate status required by main branch protection."
+    }
+  ],
+  "crossRepoContracts": []
+}
